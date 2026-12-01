@@ -1,0 +1,2414 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>狐假虎威：迷霧森林的真相</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+    <!-- Firebase Compat SDK (Authentication + Realtime Database) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #091512;
+            color: #f8fafc;
+        }
+        .font-ancient {
+            font-family: 'Noto Serif TC', "DFKai-SB", serif;
+        }
+        #world-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* 戰國竹簡與奇幻古典邊框 */
+        .rpg-box {
+            background: linear-gradient(180deg, rgba(20, 42, 36, 0.96) 0%, rgba(10, 24, 20, 0.98) 100%);
+            border: 3px solid #d97706;
+            box-shadow: 0 0 0 2px #451a03, 0 12px 28px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        }
+        .bamboo-scroll {
+            background: linear-gradient(180deg, #fefce8 0%, #fef3c7 100%);
+            border: 4px solid #92400e;
+            box-shadow: 0 0 0 2px #fde68a, 0 14px 32px rgba(0, 0, 0, 0.7);
+            color: #1e293b;
+        }
+        .btn-rpg {
+            transition: transform 0.08s ease, filter 0.12s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+        }
+        .btn-rpg:hover:not(:disabled) {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+        .btn-rpg:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+        }
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop {
+            animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-7px); }
+            75% { transform: translateX(7px); }
+        }
+        .animate-shake {
+            animation: shake 0.35s ease-in-out;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(10, 24, 20, 0.5); }
+        ::-webkit-scrollbar-thumb { background: #d97706; border-radius: 4px; }
+    </style>
+</head>
+<body class="w-screen h-screen relative overflow-hidden bg-emerald-950">
+
+    <!-- 主 RPG 探索與戰鬥畫布 -->
+    <canvas id="world-canvas" class="absolute inset-0 w-full h-full z-0"></canvas>
+
+    <!-- 頂部狀態列 (HUD) -->
+    <header id="hud-bar" class="hidden absolute top-0 left-0 right-0 z-20 p-2.5 sm:p-3.5 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <!-- 左側：真相調查員屬性與任務 -->
+        <div class="rpg-box rounded-2xl px-3.5 py-2 flex flex-col gap-1.5 pointer-events-auto max-w-full sm:max-w-xl">
+            <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+                <span class="bg-amber-500 text-slate-950 font-black px-2 py-0.5 rounded-lg text-xs sm:text-sm">
+                    LV.<span id="hud-lv">1</span>
+                </span>
+                <span id="hud-hero-name" class="font-black text-amber-300 text-sm sm:text-base">真相調查員</span>
+                <div class="flex items-center gap-1 text-xs sm:text-sm font-bold text-emerald-300">
+                    <span>HP</span>
+                    <div class="w-20 sm:w-24 h-3 bg-slate-800 rounded-full border border-slate-500 overflow-hidden">
+                        <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all" style="width: 100%"></div>
+                    </div>
+                    <span id="hud-hp-text">100/100</span>
+                </div>
+                <span class="text-xs font-black text-amber-200 bg-slate-900/90 px-2 py-0.5 rounded border border-amber-500/40">
+                    💰 <span id="hud-gold">000</span>
+                </span>
+                <div class="flex items-center gap-1 text-xs sm:text-sm font-black text-sky-300 bg-slate-900/90 px-2 py-0.5 rounded border border-sky-500/40">
+                    <span>🔍 真相碎片：</span>
+                    <span id="hud-shards" class="text-amber-300">0 / 6</span>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-3 text-xs sm:text-sm border-t border-emerald-800 pt-1">
+                <div class="text-amber-200 font-bold truncate">
+                    📜 目前任務：<span id="hud-quest" class="text-white">修復文字村落的古字石碑</span>
+                </div>
+                <div id="hud-area-tag" class="bg-emerald-800 border border-emerald-400 text-emerald-100 px-2 py-0.5 rounded-md font-black text-xs shrink-0">
+                    第一關：文字村落
+                </div>
+            </div>
+        </div>
+
+        <!-- 右側：六大關卡快速切換、古文寶典、朗讀與音效 -->
+        <div class="flex items-center gap-1.5 flex-wrap pointer-events-auto">
+            <div id="hud-conn-pill" class="rpg-box rounded-xl px-2.5 py-2 text-xs font-black text-emerald-300 flex items-center gap-1.5">
+                <span id="hud-conn-dot">🟡</span>
+                <span id="hud-conn-text">單機模式</span>
+            </div>
+            <button onclick="openModal('scroll-modal')" class="btn-rpg rpg-box rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-amber-300">
+                📜 《戰國策》古文卷軸
+            </button>
+            <button onclick="openModal('map-jump-modal')" class="btn-rpg rpg-box rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-sky-300">
+                🗺️ 區域地圖
+            </button>
+            <button onclick="toggleAudio()" id="btn-audio" class="btn-rpg rpg-box rounded-xl px-2.5 py-2 text-sm font-black text-white">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- 系統橫幅提示 -->
+    <div id="toast-banner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+        <div class="rpg-box px-6 py-3 rounded-2xl text-center animate-pop">
+            <div id="toast-title" class="text-amber-300 font-black text-lg sm:text-xl">獲得真相碎片！</div>
+            <div id="toast-desc" class="text-white font-bold text-sm mt-0.5"></div>
+        </div>
+    </div>
+
+    <!-- 探索模式：靠近物件時的【互動】按鈕與左右移動控制 -->
+    <div id="explore-controls" class="hidden">
+        <div id="interact-prompt" class="hidden fixed bottom-24 sm:bottom-28 left-1/2 -translate-x-1/2 z-20 animate-pop">
+            <button onclick="triggerInteraction()" class="btn-rpg bg-gradient-to-b from-amber-400 to-orange-500 border-2 border-white text-slate-950 font-black text-lg sm:text-xl px-7 py-3 rounded-2xl shadow-2xl flex items-center gap-2">
+                <span>🔍</span> <span id="interact-label">【互動】</span>
+            </button>
+        </div>
+
+        <!-- 左側大型移動鈕（平板/滑鼠友好） -->
+        <button onmousedown="setMove('left',true)" onmouseup="setMove('left',false)" onmouseleave="setMove('left',false)"
+            ontouchstart="event.preventDefault();setMove('left',true)" ontouchend="setMove('left',false)"
+            class="fixed bottom-5 left-4 sm:left-8 z-20 w-16 h-16 sm:w-20 sm:h-20 rounded-full rpg-box text-amber-300 active:bg-amber-500 active:text-slate-950 flex items-center justify-center text-3xl font-black opacity-85 hover:opacity-100">
+            ◀
+        </button>
+
+        <!-- 右側大型移動鈕 -->
+        <button onmousedown="setMove('right',true)" onmouseup="setMove('right',false)" onmouseleave="setMove('right',false)"
+            ontouchstart="event.preventDefault();setMove('right',true)" ontouchend="setMove('right',false)"
+            class="fixed bottom-5 right-4 sm:right-8 z-20 w-16 h-16 sm:w-20 sm:h-20 rounded-full rpg-box text-amber-300 active:bg-amber-500 active:text-slate-950 flex items-center justify-center text-3xl font-black opacity-85 hover:opacity-100">
+            ▶
+        </button>
+
+        <div class="fixed bottom-2 left-1/2 -translate-x-1/2 z-10 text-emerald-100/80 text-xs font-bold bg-slate-950/70 px-3.5 py-1 rounded-full pointer-events-none whitespace-nowrap">
+            鍵盤 ← → 或 A / D 移動，靠近石碑、NPC 或動物按【互動】
+        </div>
+    </div>
+
+    <!-- NPC / 石碑 / 動物 對話框 -->
+    <div id="dialogue-overlay" class="hidden fixed inset-x-0 bottom-4 sm:bottom-8 z-30 flex justify-center px-3 sm:px-6">
+        <div class="rpg-box rounded-3xl max-w-2xl w-full p-5 sm:p-6 animate-pop">
+            <div class="flex items-center justify-between mb-2">
+                <span id="dlg-speaker" class="bg-amber-400 text-slate-950 font-black px-3.5 py-1 rounded-xl text-sm sm:text-base">村長</span>
+                <span id="dlg-role" class="text-emerald-300 text-xs sm:text-sm font-bold">線索調查</span>
+            </div>
+            <p id="dlg-text" class="text-base sm:text-xl font-bold text-slate-100 leading-relaxed min-h-[3.5rem] mb-4"></p>
+            <div id="dlg-actions" class="flex flex-wrap justify-end gap-2.5"></div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         開始畫面（選擇遊戲身分：老師模式 / 學生模式 / 單機遊玩）
+         ====================================================================== -->
+    <div id="title-screen" class="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="rpg-box rounded-[2rem] max-w-2xl w-full p-6 sm:p-8 text-center animate-pop">
+            <span class="bg-amber-500 text-slate-950 font-black px-4 py-1 rounded-full text-xs sm:text-sm tracking-wider">
+                國小六年級國語第八課〈狐假虎威〉寓言推理 RPG
+            </span>
+            <h1 class="font-ancient text-3xl sm:text-5xl font-black text-amber-300 mt-2 mb-1 drop-shadow-[0_3px_0_#451a03]">
+                狐假虎威：迷霧森林的真相
+            </h1>
+            <p class="text-emerald-200 font-bold text-sm sm:text-base mb-4">
+                「不要只看表面，要深入觀察、思考，才不會被表象蒙蔽。」
+            </p>
+
+            <!-- Firebase 即時連線狀態橫幅 -->
+            <div id="title-conn-banner" class="bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2 mb-5 flex items-center justify-center gap-2 text-xs sm:text-sm font-black">
+                <span id="title-conn-dot">🟡</span>
+                <span id="title-conn-msg" class="text-amber-200">連線中：正在連接 Firebase 教室系統...</span>
+            </div>
+
+            <!-- 選擇遊戲身分 -->
+            <div class="mb-5">
+                <div class="text-sm font-black text-amber-300 tracking-wider mb-3">【選擇遊戲身分】</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <button onclick="openClassroomLobby('teacher')" class="btn-rpg bg-gradient-to-b from-rose-600 to-rose-800 border-2 border-rose-300 rounded-2xl p-4 text-left flex items-center gap-3.5">
+                        <span class="text-3xl sm:text-4xl">👩‍🏫</span>
+                        <div>
+                            <div class="font-black text-lg sm:text-xl text-white">【👩‍🏫 老師模式】</div>
+                            <div class="text-xs text-rose-100 font-bold mt-0.5">建立 4 位數教室房號、即時監控全班進度</div>
+                        </div>
+                    </button>
+
+                    <button onclick="openClassroomLobby('student')" class="btn-rpg bg-gradient-to-b from-sky-600 to-blue-800 border-2 border-sky-300 rounded-2xl p-4 text-left flex items-center gap-3.5">
+                        <span class="text-3xl sm:text-4xl">🎮</span>
+                        <div>
+                            <div class="font-black text-lg sm:text-xl text-white">【🎮 學生模式】</div>
+                            <div class="text-xs text-sky-100 font-bold mt-0.5">輸入房號與座號／暱稱，加入多人冒險</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 單機練習備用入口 -->
+            <div class="border-t border-emerald-800/80 pt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-400">單機離線練習：</span>
+                    <input id="input-investigator-name" type="text" maxlength="10" value="真相調查員"
+                        class="bg-slate-950 border border-amber-400/70 rounded-xl px-3 py-1 text-white font-black text-center text-sm w-36 focus:outline-none">
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="startGame('normal')" class="btn-rpg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm px-5 py-2 rounded-xl">
+                        🧭 單人直接進入
+                    </button>
+                    <button id="btn-title-challenge" onclick="startGame('challenge')" class="hidden btn-rpg bg-emerald-500 text-slate-950 font-black text-sm px-4 py-2 rounded-xl">
+                        🔥 挑戰模式
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         Firebase 多人教室系統：學生加入視窗 & 教師即時控制台
+         ====================================================================== -->
+    <div id="classroom-modal" class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div class="rpg-box rounded-3xl max-w-4xl w-full p-5 sm:p-7 max-h-[94vh] overflow-y-auto animate-pop">
+            <div class="flex items-center justify-between border-b border-emerald-800 pb-3 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <h3 id="cls-modal-title" class="text-xl sm:text-2xl font-black text-amber-300">🏫 多人教室系統</h3>
+                    <span id="cls-modal-conn" class="bg-slate-900 border border-slate-600 px-2.5 py-0.5 rounded-full text-xs font-black text-emerald-300">🟢 已連線</span>
+                </div>
+                <button onclick="exitClassroomModal()" class="bg-slate-800 hover:bg-slate-700 px-3.5 py-1.5 rounded-xl font-black text-sm text-white">返回 ✕</button>
+            </div>
+            <div id="cls-modal-body" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         RPG 戰鬥與解謎介面 (保留上半部角色、怪物、石碑與 Boss 畫面)
+         ====================================================================== -->
+    <div id="battle-ui" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
+        <!-- 敵人 / 謎題目標血條 -->
+        <div class="mt-20 flex justify-end">
+            <div class="rpg-box rounded-2xl px-4 py-2.5 w-64 sm:w-80 pointer-events-auto">
+                <div class="flex items-center justify-between mb-1">
+                    <span id="enemy-name" class="font-black text-base sm:text-lg text-amber-300">破損文字石碑</span>
+                    <span id="enemy-badge" class="bg-rose-700 text-white text-xs font-black px-2 py-0.5 rounded">謎題守護</span>
+                </div>
+                <div class="w-full h-3.5 bg-slate-900 rounded-full border border-slate-500 overflow-hidden">
+                    <div id="enemy-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-amber-500 transition-all duration-300" style="width: 100%"></div>
+                </div>
+                <div class="text-right text-xs font-bold text-slate-300 mt-1">
+                    耐久 / HP <span id="enemy-hp-text">30 / 30</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 下半部：RPG 技能列 OR 戰國竹簡題目卷軸 -->
+        <div class="w-full max-w-5xl mx-auto pointer-events-auto">
+            <!-- 技能選擇欄 -->
+            <div id="battle-skill-bar" class="rpg-box rounded-3xl p-4 sm:p-5 animate-pop">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div id="battle-msg" class="text-amber-300 font-black text-base sm:text-lg">
+                        ⚔️ 選擇調查技能破解謎題或發動攻擊：
+                    </div>
+                    <span class="text-xs text-emerald-300 font-bold">答錯不扣分，可用【提示護盾】獲得線索！</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <button onclick="chooseSkill('slash')" class="btn-rpg bg-gradient-to-b from-sky-600 to-blue-800 border-2 border-sky-300 rounded-2xl p-3 text-left">
+                        <div class="font-black text-sm sm:text-base text-white">⚔️ 【文字斬擊】</div>
+                        <div class="text-[11px] text-sky-200 mt-0.5">辨識生字、詞語與成語</div>
+                    </button>
+                    <button onclick="chooseSkill('decode')" class="btn-rpg bg-gradient-to-b from-amber-500 to-orange-700 border-2 border-amber-200 rounded-2xl p-3 text-left">
+                        <div class="font-black text-sm sm:text-base text-slate-950">📜 【古文解碼】</div>
+                        <div class="text-[11px] text-amber-950 font-bold mt-0.5">解讀「之」字與文言文</div>
+                    </button>
+                    <button onclick="chooseSkill('truth')" class="btn-rpg bg-gradient-to-b from-purple-600 to-indigo-800 border-2 border-purple-300 rounded-2xl p-3 text-left">
+                        <div class="font-black text-sm sm:text-base text-white">👁️ 【真相推理】</div>
+                        <div class="text-[11px] text-purple-200 mt-0.5">看穿表象迷霧的核心技能</div>
+                    </button>
+                    <button onclick="useHintShield()" class="btn-rpg bg-gradient-to-b from-emerald-600 to-teal-800 border-2 border-emerald-300 rounded-2xl p-3 text-left">
+                        <div class="font-black text-sm sm:text-base text-white">🛡️ 【提示護盾】</div>
+                        <div class="text-[11px] text-emerald-200 mt-0.5">展開護盾獲得解題提示</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 題目卷軸面板 -->
+            <div id="battle-scroll-panel" class="hidden bamboo-scroll rounded-3xl p-4 sm:p-6 animate-pop">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <span id="scroll-skill-tag" class="bg-amber-800 text-amber-50 font-black px-3 py-0.5 rounded-full text-xs sm:text-sm">
+                        📜 技能發動：文字斬擊
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-toggle-vernacular" onclick="toggleVernacularText()" class="hidden bg-amber-200 hover:bg-amber-300 border border-amber-600 text-amber-950 font-black px-3 py-1 rounded-full text-xs">
+                            🔄 切換：原文 / 白話語譯
+                        </button>
+                        <button onclick="speakCurrentQuestion()" class="bg-sky-600 hover:bg-sky-500 text-white font-black px-3 py-1 rounded-full text-xs">
+                            🔊 朗讀題目
+                        </button>
+                        <button onclick="useHintShield()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-black px-3 py-1 rounded-full text-xs">
+                            🛡️ 提示護盾
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 題目大字顯示 -->
+                <div id="scroll-q-body" class="text-lg sm:text-2xl font-black text-slate-900 leading-relaxed mb-3">
+                    題目載入中...
+                </div>
+
+                <!-- 古文原文/白話对照框（第三關古文題專屬） -->
+                <div id="scroll-vernacular-box" class="hidden bg-white border-2 border-amber-500 rounded-xl p-2.5 mb-3 text-sm sm:text-base font-bold text-amber-950"></div>
+
+                <!-- 提示護盾訊息框 -->
+                <div id="scroll-hint-box" class="hidden bg-emerald-950 text-white border-l-4 border-amber-400 rounded-r-xl px-4 py-2 mb-3 text-sm sm:text-base">
+                    <span class="font-black text-amber-300">🛡️ 調查線索提示：</span>
+                    <span id="scroll-hint-text" class="font-bold"></span>
+                </div>
+
+                <!-- 選項按鈕區 -->
+                <div id="scroll-options" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         第五關：《真相審判庭》證據板互動視窗
+         ====================================================================== -->
+    <div id="evidence-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div class="bamboo-scroll rounded-3xl max-w-3xl w-full p-5 sm:p-7 animate-pop">
+            <div class="flex items-center justify-between border-b-2 border-amber-500 pb-3 mb-4">
+                <div>
+                    <span class="bg-amber-800 text-white text-xs font-black px-3 py-1 rounded-full">第五關：高層次閱讀推理</span>
+                    <h3 class="text-xl sm:text-2xl font-black text-amber-950 mt-1">⚖️ 真相審判庭・三方證據板</h3>
+                </div>
+                <button onclick="document.getElementById('evidence-overlay').classList.add('hidden'); closeDialogue();" class="bg-slate-800 text-white px-3 py-1.5 rounded-xl font-black text-sm">暫時離開 ✕</button>
+            </div>
+
+            <p class="text-sm sm:text-base font-bold text-slate-800 mb-4">
+                請根據蒐集到的三方證詞，將【角色】、【行為】、【原因】與【結果】正確配對：
+            </p>
+
+            <div class="space-y-3 mb-4">
+                <!-- 狐狸證詞 -->
+                <div class="bg-white border-2 border-orange-400 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+                    <div class="font-black text-orange-800 text-base">🦊 角色：狐狸</div>
+                    <select id="ev-fox-act" class="bg-amber-50 border-2 border-amber-500 rounded-xl p-2 font-bold text-sm text-slate-900">
+                        <option value="">選擇【行為】...</option>
+                        <option value="walk_front">故意走在老虎前面</option>
+                        <option value="hide_tree">躲在樹林後面偷看</option>
+                    </select>
+                    <select id="ev-fox-why" class="bg-amber-50 border-2 border-amber-500 rounded-xl p-2 font-bold text-sm text-slate-900">
+                        <option value="">選擇【原因】...</option>
+                        <option value="survive">假借天帝之名求生、虛張聲勢</option>
+                        <option value="king">真的是天帝派來的百獸之王</option>
+                    </select>
+                </div>
+
+                <!-- 老虎證詞 -->
+                <div class="bg-white border-2 border-amber-500 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+                    <div class="font-black text-amber-900 text-base">🐯 角色：老虎</div>
+                    <select id="ev-tiger-act" class="bg-amber-50 border-2 border-amber-500 rounded-xl p-2 font-bold text-sm text-slate-900">
+                        <option value="">選擇【行為】...</option>
+                        <option value="follow">相信狐狸的話並跟在後面</option>
+                        <option value="eat_all">立刻把森林百獸吃光</option>
+                    </select>
+                    <select id="ev-tiger-res" class="bg-amber-50 border-2 border-amber-500 rounded-xl p-2 font-bold text-sm text-slate-900">
+                        <option value="">選擇【結果】...</option>
+                        <option value="misjudge">只看表面現象，誤以為百獸怕狐狸</option>
+                        <option value="see_truth">立刻識破狐狸的詭計</option>
+                    </select>
+                </div>
+
+                <!-- 百獸證詞 -->
+                <div class="bg-white border-2 border-emerald-500 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-center">
+                    <div class="font-black text-emerald-900 text-base">🦌 角色：百獸</div>
+                    <select id="ev-beast-act" class="bg-amber-50 border-2 border-amber-500 rounded-xl p-2 font-bold text-sm text-slate-900">
+                        <option value="">選擇【行為】...</option>
+                        <option value="flee">看到牠們就落荒而逃</option>
+                        <option value="bow">排隊向狐狸鞠躬敬禮</option>
+                    </select>
+                    <select id="ev-beast-why" class="bg-amber-50 border-2 border-amber-500 rounded-xl p-2 font-bold text-sm text-slate-900">
+                        <option value="">選擇【真正原因】...</option>
+                        <option value="fear_tiger">真正害怕的是跟在後面的老虎</option>
+                        <option value="fear_fox">害怕弱小的狐狸</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="evidence-feedback" class="font-black text-sm sm:text-base text-center min-h-[1.5rem] mb-3"></div>
+
+            <button onclick="verifyEvidenceBoard()" class="btn-rpg w-full bg-gradient-to-b from-emerald-500 to-emerald-700 border-2 border-emerald-200 text-white font-black text-lg py-3 rounded-2xl">
+                ⚖️ 【提交真相判決】
+            </button>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         《戰國策》古文與白話文對照卷軸視窗
+         ====================================================================== -->
+    <div id="scroll-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+        <div class="bamboo-scroll rounded-3xl max-w-2xl w-full p-5 sm:p-7 max-h-[88vh] overflow-y-auto animate-pop">
+            <div class="flex items-center justify-between border-b-2 border-amber-400 pb-3 mb-4">
+                <h3 class="text-xl font-black text-amber-900">📜 第八課〈狐假虎威〉原文與白話語譯</h3>
+                <button onclick="closeModal('scroll-modal')" class="bg-amber-800 text-white px-3 py-1 rounded-xl font-black text-sm">關閉 ✕</button>
+            </div>
+            <div class="space-y-3 text-slate-900">
+                <div class="bg-white p-4 rounded-2xl border border-amber-400">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-black text-amber-800">【經典原文】（節錄自《戰國策》）</span>
+                        <button onclick="speakText('虎求百獸而食之，得狐。狐曰：子無敢食我也，天帝使我長百獸，今子食我，是逆天帝命也。子以我為不信，吾為子先行，子隨我後，觀百獸之見我而敢不走乎？虎以為然，故遂與之行，獸見之皆走。虎不知獸畏己而走也，以為畏狐也。')" class="bg-sky-600 text-white px-2.5 py-0.5 rounded text-xs font-black">🔊 朗讀古文</button>
+                    </div>
+                    <p class="font-ancient text-lg leading-loose font-bold">
+                        虎求百獸而食<span class="text-rose-600 underline">之</span>（百獸），得狐。狐曰：「子無敢食我也，天帝使我長百獸，今子食我，是逆天帝命也。子以我為不信，吾為子先行，子隨我後，觀百獸<span class="text-sky-600 underline">之</span>（助詞，無義）見我而敢不走乎？」虎以為然，故遂與<span class="text-emerald-700 underline">之</span>（狐狸）行，獸見<span class="text-purple-700 underline">之</span>（老虎）皆走。虎不知獸畏己而走也，以為畏狐也。
+                    </p>
+                </div>
+                <div class="bg-amber-50 p-4 rounded-2xl border border-amber-400">
+                    <div class="font-black text-amber-800 mb-1">【白話語譯】</div>
+                    <p class="text-sm sm:text-base font-bold leading-relaxed">
+                        老虎獵捕各種野獸作為食物，抓到了一隻狐狸。狐狸說：「你才不敢吃我呢！天帝命令我管理百獸，要是你吃了我，就是違背天帝的命令。你如果認為我說的話不可信，我可以走在前面，你跟在我後面，看看百獸見到我，有誰敢不逃跑呢？」老虎認為狐狸的話有道理，於是跟著狐狸走。百獸看到老虎，全都嚇得落荒而逃。老虎不知道百獸是因為害怕自己才逃跑，還以為牠們是怕狐狸呢！
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 區域地圖傳送視窗 -->
+    <div id="map-jump-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+        <div class="rpg-box rounded-3xl max-w-xl w-full p-5 sm:p-6 animate-pop">
+            <div class="flex items-center justify-between border-b border-emerald-800 pb-3 mb-4">
+                <h3 class="text-xl font-black text-amber-300">🗺️ 迷霧森林六大調查區域</h3>
+                <button onclick="closeModal('map-jump-modal')" class="bg-slate-800 px-3 py-1 rounded-xl font-black text-sm">關閉 ✕</button>
+            </div>
+            <div id="area-jump-list" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         結局畫面：「真相大白！」與學習成果統計
+         ====================================================================== -->
+    <div id="ending-screen" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="rpg-box rounded-[2rem] max-w-xl w-full p-6 sm:p-9 text-center animate-pop">
+            <div class="inline-block bg-amber-400 text-slate-950 font-black px-5 py-1 rounded-full text-xs sm:text-sm mb-2 tracking-widest">
+                TRUTH REVEALED
+            </div>
+            <h2 class="font-ancient text-3xl sm:text-5xl font-black text-amber-300 mb-2">
+                真相大白！
+            </h2>
+            <p class="text-base sm:text-lg font-bold text-emerald-100 leading-relaxed mb-5">
+                你完成了〈狐假虎威〉的調查！<br>
+                真正的智慧不是只相信眼睛看到的事情，<br>
+                而是願意<span class="text-amber-300">深入觀察、思考與判斷</span>。
+            </p>
+
+            <!-- 學習成果數據 -->
+            <div class="grid grid-cols-2 gap-3 mb-6 text-left">
+                <div class="bg-slate-900/90 border border-emerald-700 rounded-2xl p-3">
+                    <div class="text-xs text-slate-400 font-bold">取得真相碎片</div>
+                    <div class="text-xl font-black text-amber-400 mt-0.5">6 / 6 枚</div>
+                </div>
+                <div class="bg-slate-900/90 border border-emerald-700 rounded-2xl p-3">
+                    <div class="text-xs text-slate-400 font-bold">第一次作答正確率</div>
+                    <div id="stat-first-rate" class="text-xl font-black text-emerald-400 mt-0.5">100%</div>
+                </div>
+                <div class="bg-slate-900/90 border border-emerald-700 rounded-2xl p-3">
+                    <div class="text-xs text-slate-400 font-bold">答對題數</div>
+                    <div id="stat-correct-cnt" class="text-xl font-black text-sky-400 mt-0.5">0 題</div>
+                </div>
+                <div class="bg-slate-900/90 border border-emerald-700 rounded-2xl p-3">
+                    <div class="text-xs text-slate-400 font-bold">答錯重試次數</div>
+                    <div id="stat-wrong-cnt" class="text-xl font-black text-rose-400 mt-0.5">0 次</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row justify-center gap-3">
+                <button onclick="startGame('normal')" class="btn-rpg bg-sky-600 hover:bg-sky-500 text-white font-black text-lg px-7 py-3.5 rounded-2xl">
+                    🔄 重新冒險
+                </button>
+                <button onclick="startGame('challenge')" class="btn-rpg bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 font-black text-lg px-7 py-3.5 rounded-2xl">
+                    🔥 挑戰模式
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           一、Firebase Realtime Database & Anonymous Auth 真正即時多人教室系統
+           ========================================================================== */
+        const firebaseConfig = {
+            apiKey: "AIzaSyBB786m8OiAY1Jklu4OzUr0QJcaTOBhoPw",
+            authDomain: "chinese-rpg-classroom.firebaseapp.com",
+            databaseURL: "https://chinese-rpg-classroom-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "chinese-rpg-classroom",
+            storageBucket: "chinese-rpg-classroom.firebasestorage.app",
+            messagingSenderId: "615375523043",
+            appId: "1:615375523043:web:12a411ce74add69ed689d6"
+        };
+
+        let fbApp = null;
+        let fbAuth = null;
+        let fbDb = null;
+        let currentUid = null;
+        let fbState = 'connecting'; // 'connecting' | 'connected' | 'error'
+        let fbErrorText = '';
+
+        function updateConnectionUI() {
+            const titleDot = document.getElementById('title-conn-dot');
+            const titleMsg = document.getElementById('title-conn-msg');
+            const hudDot = document.getElementById('hud-conn-dot');
+            const hudText = document.getElementById('hud-conn-text');
+            const modalPill = document.getElementById('cls-modal-conn');
+
+            if (fbState === 'connected') {
+                if (titleDot) titleDot.textContent = '🟢';
+                if (titleMsg) {
+                    titleMsg.textContent = '🟢 已連線至教室系統（Firebase 匿名驗證成功）';
+                    titleMsg.className = 'text-emerald-300';
+                }
+                if (hudDot) hudDot.textContent = '🟢';
+                if (hudText) {
+                    hudText.textContent = ClassroomSyncAdapter.roomCode
+                        ? `房號 ${ClassroomSyncAdapter.roomCode}`
+                        : '單機模式';
+                }
+                if (modalPill) {
+                    modalPill.textContent = '🟢 已連線至教室';
+                    modalPill.className = 'bg-emerald-950 border border-emerald-500 px-2.5 py-0.5 rounded-full text-xs font-black text-emerald-300';
+                }
+            } else if (fbState === 'connecting') {
+                if (titleDot) titleDot.textContent = '🟡';
+                if (titleMsg) {
+                    titleMsg.textContent = '🟡 連線中：正在建立匿名安全連線...';
+                    titleMsg.className = 'text-amber-300';
+                }
+                if (hudDot) hudDot.textContent = '🟡';
+                if (hudText) hudText.textContent = '連線中...';
+                if (modalPill) {
+                    modalPill.textContent = '🟡 連線中';
+                    modalPill.className = 'bg-amber-950 border border-amber-500 px-2.5 py-0.5 rounded-full text-xs font-black text-amber-300';
+                }
+            } else {
+                if (titleDot) titleDot.textContent = '🔴';
+                if (titleMsg) {
+                    titleMsg.textContent = `🔴 連線中斷：${fbErrorText || '無法連接 Firebase，可使用單人直接進入'}`;
+                    titleMsg.className = 'text-rose-400';
+                }
+                if (hudDot) hudDot.textContent = '🔴';
+                if (hudText) hudText.textContent = '連線中斷';
+                if (modalPill) {
+                    modalPill.textContent = '🔴 連線中斷';
+                    modalPill.className = 'bg-rose-950 border border-rose-500 px-2.5 py-0.5 rounded-full text-xs font-black text-rose-300';
+                }
+            }
+        }
+
+        async function initFirebaseClassroom() {
+            try {
+                if (typeof firebase === 'undefined') {
+                    throw new Error('Firebase SDK 尚未載入，請檢查網路連線。');
+                }
+                fbApp = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
+                fbAuth = firebase.auth();
+                fbDb = firebase.database();
+
+                // 監聽 Realtime Database 連線狀態 (.info/connected)
+                fbDb.ref('.info/connected').on('value', (snap) => {
+                    if (snap.val() === true && currentUid) {
+                        fbState = 'connected';
+                        updateConnectionUI();
+                        // 重新恢復斷線自動設定
+                        if (ClassroomSyncAdapter.role === 'student' && ClassroomSyncAdapter.roomCode) {
+                            const pRef = fbDb.ref(`rooms/${ClassroomSyncAdapter.roomCode}/players/${currentUid}`);
+                            pRef.onDisconnect().update({
+                                online: false,
+                                status: 'offline',
+                                lastSeen: firebase.database.ServerValue.TIMESTAMP
+                            });
+                            pRef.update({ online: true, status: 'playing', lastSeen: firebase.database.ServerValue.TIMESTAMP });
+                        }
+                    } else if (fbState === 'connected') {
+                        fbState = 'error';
+                        fbErrorText = '與教室伺服器暫時斷開連線';
+                        updateConnectionUI();
+                    }
+                });
+
+                const cred = await fbAuth.signInAnonymously();
+                currentUid = cred.user.uid;
+                fbState = 'connected';
+                updateConnectionUI();
+            } catch (err) {
+                fbState = 'error';
+                fbErrorText = err && err.message ? err.message : 'Firebase 初始化失敗';
+                updateConnectionUI();
+            }
+        }
+
+        const ClassroomSyncAdapter = {
+            roomCode: null,
+            role: 'solo', // 'solo' | 'student' | 'teacher'
+            studentName: '',
+            roomPlayersRef: null,
+            otherPlayers: {}, // { uid: { name, area, x, y, direction, online, anim } }
+            lastPosSyncTime: 0,
+            lastSyncedX: -999,
+            lastSyncedArea: -1,
+
+            // 1. 教師建立 4 位數不重複教室房間
+            async createRoom() {
+                if (!fbDb || !currentUid) {
+                    await initFirebaseClassroom();
+                }
+                if (!fbDb || !currentUid) {
+                    throw new Error(fbErrorText || '無法連線至 Firebase，請確認網路或匿名驗證設定。');
+                }
+
+                let code = '';
+                let exists = true;
+                let attempts = 0;
+
+                while (exists && attempts < 15) {
+                    attempts++;
+                    code = String(Math.floor(1000 + Math.random() * 9000));
+                    const snap = await fbDb.ref(`rooms/${code}/meta`).once('value');
+                    exists = snap.exists();
+                }
+
+                if (exists) {
+                    throw new Error('產生房號忙碌，請再試一次！');
+                }
+
+                await fbDb.ref(`rooms/${code}/meta`).set({
+                    hostUid: currentUid,
+                    status: 'playing',
+                    createdAt: firebase.database.ServerValue.TIMESTAMP
+                });
+
+                this.roomCode = code;
+                this.role = 'teacher';
+                updateConnectionUI();
+                return code;
+            },
+
+            // 2. 教師即時監聽 rooms/{roomCode}/players
+            listenRoomAsTeacher(code, onPlayersUpdate) {
+                this.stopListening();
+                this.roomPlayersRef = fbDb.ref(`rooms/${code}/players`);
+                this.roomPlayersRef.on('value', (snap) => {
+                    const data = snap.val() || {};
+                    onPlayersUpdate(data);
+                }, (err) => {
+                    fbState = 'error';
+                    fbErrorText = '讀取學生資料失敗：' + err.message;
+                    updateConnectionUI();
+                });
+            },
+
+            // 3. 學生驗證房號存在並加入 rooms/{roomCode}/players/{uid}
+            async joinRoomAsStudent(code, seatOrNick) {
+                if (!fbDb || !currentUid) {
+                    await initFirebaseClassroom();
+                }
+                if (!fbDb || !currentUid) {
+                    throw new Error(fbErrorText || '無法連線至 Firebase 教室伺服器。');
+                }
+
+                const cleanCode = String(code || '').trim();
+                const cleanName = String(seatOrNick || '').trim();
+                if (!/^\d{4}$/.test(cleanCode)) {
+                    throw new Error('請輸入正確的 4 位數教室房號！');
+                }
+                if (!cleanName) {
+                    throw new Error('請輸入你的座號或簡短暱稱！');
+                }
+
+                // 確認 rooms/{roomCode}/meta 存在
+                const metaSnap = await fbDb.ref(`rooms/${cleanCode}/meta`).once('value');
+                if (!metaSnap.exists()) {
+                    throw new Error(`找不到房號「${cleanCode}」！請向老師確認正確的 4 位數房號。`);
+                }
+
+                this.roomCode = cleanCode;
+                this.role = 'student';
+                this.studentName = cleanName;
+                updateConnectionUI();
+
+                const myRef = fbDb.ref(`rooms/${cleanCode}/players/${currentUid}`);
+
+                // 註冊斷線自動更新狀態 (Presence / onDisconnect)
+                await myRef.onDisconnect().update({
+                    online: false,
+                    status: 'offline',
+                    lastSeen: firebase.database.ServerValue.TIMESTAMP
+                });
+
+                // 檢查是否曾加入過同一房間（若斷線重連可恢復進度）
+                const existingSnap = await myRef.once('value');
+                const existingData = existingSnap.val();
+
+                const initialPayload = {
+                    name: cleanName,
+                    online: true,
+                    area: existingData ? (existingData.area || 1) : 1,
+                    currentLevel: existingData ? (existingData.currentLevel || 1) : 1,
+                    completedLevels: existingData ? (existingData.completedLevels || 0) : 0,
+                    correct: existingData ? (existingData.correct || 0) : 0,
+                    wrong: existingData ? (existingData.wrong || 0) : 0,
+                    needHelp: false,
+                    finished: existingData ? !!existingData.finished : false,
+                    x: existingData ? (existingData.x || 140) : 140,
+                    y: 0,
+                    direction: 1,
+                    anim: 'idle',
+                    status: 'playing',
+                    socialEmote: '', // 預留未來固定社交互動（👋👍🎉❤️）
+                    lastSeen: firebase.database.ServerValue.TIMESTAMP
+                };
+
+                await myRef.update(initialPayload);
+
+                // 監聽同房間其他學生位置以顯示多人同地圖角色
+                this.stopListening();
+                this.roomPlayersRef = fbDb.ref(`rooms/${cleanCode}/players`);
+                this.roomPlayersRef.on('value', (snap) => {
+                    const all = snap.val() || {};
+                    const nextOthers = {};
+                    Object.keys(all).forEach(uid => {
+                        if (uid === currentUid) return;
+                        const p = all[uid];
+                        if (p && p.online !== false && p.status !== 'offline') {
+                            const prev = this.otherPlayers[uid];
+                            nextOthers[uid] = {
+                                uid,
+                                name: p.name || '同學',
+                                area: p.area || 1,
+                                targetX: typeof p.x === 'number' ? p.x : 140,
+                                renderX: prev ? prev.renderX : (typeof p.x === 'number' ? p.x : 140),
+                                direction: p.direction || 1,
+                                anim: p.anim || 'idle'
+                            };
+                        }
+                    });
+                    this.otherPlayers = nextOthers;
+                });
+
+                return existingData;
+            },
+
+            // 4. 節流同步位置（約每 160ms 或位置改變超過 6px 時更新）
+            syncPositionThrottled(areaId, x, dir, anim) {
+                if (this.role !== 'student' || !this.roomCode || !fbDb || !currentUid) return;
+                const now = Date.now();
+                if (now - this.lastPosSyncTime < 160) return;
+                if (Math.abs(x - this.lastSyncedX) < 6 && areaId === this.lastSyncedArea && anim === 'idle') return;
+
+                this.lastPosSyncTime = now;
+                this.lastSyncedX = x;
+                this.lastSyncedArea = areaId;
+
+                fbDb.ref(`rooms/${this.roomCode}/players/${currentUid}`).update({
+                    area: areaId,
+                    x: Math.round(x),
+                    y: 0,
+                    direction: dir,
+                    anim: anim,
+                    online: true,
+                    lastSeen: firebase.database.ServerValue.TIMESTAMP
+                }).catch(() => {});
+            },
+
+            // 5. 同步答題與關卡進度
+            syncProgress(payload) {
+                if (this.role !== 'student' || !this.roomCode || !fbDb || !currentUid) return;
+                fbDb.ref(`rooms/${this.roomCode}/players/${currentUid}`).update({
+                    ...payload,
+                    online: true,
+                    lastSeen: firebase.database.ServerValue.TIMESTAMP
+                }).catch(() => {});
+            },
+
+            stopListening() {
+                if (this.roomPlayersRef) {
+                    this.roomPlayersRef.off();
+                    this.roomPlayersRef = null;
+                }
+                this.otherPlayers = {};
+            }
+        };
+
+        // 打開教師控制台或學生加入視窗
+        function openClassroomLobby(role) {
+            const modal = document.getElementById('classroom-modal');
+            const title = document.getElementById('cls-modal-title');
+            const body = document.getElementById('cls-modal-body');
+            updateConnectionUI();
+
+            if (role === 'student') {
+                title.textContent = "🎮 加入冒險教室（學生模式）";
+                body.innerHTML = `
+                    <div class="bg-slate-900/95 p-5 rounded-2xl border-2 border-sky-500/60 space-y-4 max-w-lg mx-auto">
+                        <div>
+                            <label class="block text-sm font-black text-sky-300 mb-1.5">教室房號（4 位數字）：</label>
+                            <input id="cls-room-input" type="text" inputmode="numeric" maxlength="4" placeholder="請輸入老師給的 4 位數房號"
+                                class="w-full bg-slate-950 border-2 border-sky-400 rounded-xl px-4 py-3 text-white font-black text-2xl text-center tracking-[0.4em] focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-black text-sky-300 mb-1.5">座號／暱稱（不需輸入真實姓名）：</label>
+                            <input id="cls-nick-input" type="text" maxlength="10" placeholder="例如：01號 或 小狐狸"
+                                onkeydown="if(event.key==='Enter') handleStudentJoinSubmit()"
+                                class="w-full bg-slate-950 border-2 border-amber-400 rounded-xl px-4 py-2.5 text-white font-black text-lg text-center focus:outline-none">
+                        </div>
+                        <div id="cls-join-error" class="hidden bg-rose-950 border border-rose-500 text-rose-200 font-bold text-xs sm:text-sm p-3 rounded-xl text-center"></div>
+                        <button id="btn-student-join" onclick="handleStudentJoinSubmit()" class="btn-rpg w-full bg-gradient-to-b from-amber-400 to-orange-500 border-2 border-white text-slate-950 font-black text-xl py-3.5 rounded-2xl">
+                            🚀 【加入冒險】
+                        </button>
+                    </div>
+                `;
+                setTimeout(() => document.getElementById('cls-room-input')?.focus(), 50);
+            } else {
+                title.textContent = "👩‍🏫 教師控制台（Firebase 即時監控）";
+                if (ClassroomSyncAdapter.role === 'teacher' && ClassroomSyncAdapter.roomCode) {
+                    renderTeacherDashboard(ClassroomSyncAdapter.roomCode);
+                } else {
+                    body.innerHTML = `
+                        <div class="bg-slate-900/95 p-6 rounded-2xl border-2 border-rose-500/60 text-center space-y-4 max-w-lg mx-auto">
+                            <div class="text-4xl">🏫</div>
+                            <h4 class="text-xl font-black text-white">建立線上即時冒險教室</h4>
+                            <p class="text-xs sm:text-sm text-slate-300 font-bold leading-relaxed">
+                                按下「建立教室」後，系統將透過 Firebase 匿名驗證產生一組不重複的 4 位數房號，<br>
+                                學生輸入房號加入後，即可在此即時觀看全班闖關與答題狀態！
+                            </p>
+                            <div id="cls-host-error" class="hidden bg-rose-950 border border-rose-500 text-rose-200 font-bold text-xs p-3 rounded-xl"></div>
+                            <button id="btn-create-room" onclick="handleTeacherCreateRoom()" class="btn-rpg w-full bg-gradient-to-b from-rose-500 to-rose-700 border-2 border-rose-200 text-white font-black text-xl py-3.5 rounded-2xl">
+                                ✨ 【建立教室】
+                            </button>
+                        </div>
+                    `;
+                }
+            }
+            modal.classList.remove('hidden');
+        }
+
+        async function handleTeacherCreateRoom() {
+            const btn = document.getElementById('btn-create-room');
+            const errBox = document.getElementById('cls-host-error');
+            btn.disabled = true;
+            btn.textContent = '⏳ 正在建立教室與產生房號...';
+            errBox.classList.add('hidden');
+
+            try {
+                const code = await ClassroomSyncAdapter.createRoom();
+                renderTeacherDashboard(code);
+            } catch (err) {
+                btn.disabled = false;
+                btn.textContent = '✨ 【建立教室】';
+                errBox.textContent = `❌ ${err.message}`;
+                errBox.classList.remove('hidden');
+            }
+        }
+
+        function renderTeacherDashboard(roomCode) {
+            const body = document.getElementById('cls-modal-body');
+            body.innerHTML = `
+                <!-- 教室房號大字公告板 -->
+                <div class="bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-amber-500/20 border-2 border-amber-400 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-center sm:text-left">
+                        <div class="text-xs font-black text-amber-300 tracking-wider">請學生輸入房號加入遊戲</div>
+                        <div class="flex items-center justify-center sm:justify-start gap-3 mt-1">
+                            <span class="text-sm font-bold text-slate-200">教室房號：</span>
+                            <span class="font-mono text-4xl sm:text-5xl font-black text-amber-300 tracking-[0.2em] bg-slate-950 px-4 py-1 rounded-xl border border-amber-400">${roomCode}</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-2 text-xs font-black">
+                        <span class="bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl text-emerald-300">🟢 正常進行</span>
+                        <span class="bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl text-amber-300">🟡 可能需要協助</span>
+                        <span class="bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl text-sky-300">🔵 已完成</span>
+                        <span class="bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl text-slate-400">⚪ 離線</span>
+                    </div>
+                </div>
+
+                <!-- 學生統計摘要列 -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-2.5">
+                        <div class="text-xs text-slate-400 font-bold">已加入學生</div>
+                        <div id="td-total-cnt" class="text-2xl font-black text-white mt-0.5">0 人</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-2.5">
+                        <div class="text-xs text-slate-400 font-bold">🟢 在線進行中</div>
+                        <div id="td-online-cnt" class="text-2xl font-black text-emerald-400 mt-0.5">0 人</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-2.5">
+                        <div class="text-xs text-slate-400 font-bold">🟡 可能需要協助</div>
+                        <div id="td-help-cnt" class="text-2xl font-black text-amber-400 mt-0.5">0 人</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-700 rounded-xl p-2.5">
+                        <div class="text-xs text-slate-400 font-bold">🔵 已完成調查</div>
+                        <div id="td-done-cnt" class="text-2xl font-black text-sky-400 mt-0.5">0 人</div>
+                    </div>
+                </div>
+
+                <!-- 即時學生狀態列表（依座號/暱稱排序，不做學生公開排名） -->
+                <div class="bg-slate-900/90 border border-slate-700 rounded-2xl overflow-hidden">
+                    <div class="px-4 py-2.5 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
+                        <span class="font-black text-sm text-amber-300">📋 全班即時學習進度監控（自動即時更新）</span>
+                        <span class="text-xs text-slate-400 font-bold">依座號／暱稱排列</span>
+                    </div>
+                    <div id="td-students-list" class="divide-y divide-slate-800 max-h-[46vh] overflow-y-auto">
+                        <div class="p-8 text-center text-slate-400 font-bold">
+                            ⏳ 等待學生輸入房號「<span class="text-amber-300 font-black">${roomCode}</span>」加入冒險...
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            ClassroomSyncAdapter.listenRoomAsTeacher(roomCode, (playersObj) => {
+                const listEl = document.getElementById('td-students-list');
+                if (!listEl) return;
+
+                const uids = Object.keys(playersObj);
+                const students = uids.map(uid => ({ uid, ...playersObj[uid] }))
+                    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-TW', { numeric: true }));
+
+                let onlineCnt = 0;
+                let helpCnt = 0;
+                let doneCnt = 0;
+
+                if (students.length === 0) {
+                    listEl.innerHTML = `
+                        <div class="p-8 text-center text-slate-400 font-bold">
+                            ⏳ 等待學生輸入房號「<span class="text-amber-300 font-black">${roomCode}</span>」加入冒險...
+                        </div>
+                    `;
+                } else {
+                    listEl.innerHTML = students.map(s => {
+                        const isOnline = s.online !== false && s.status !== 'offline';
+                        const isFinished = !!s.finished;
+                        const needsHelp = !!s.needHelp || ((s.wrong || 0) >= 3 && !isFinished);
+
+                        if (isOnline) onlineCnt++;
+                        if (isFinished) doneCnt++;
+                        else if (isOnline && needsHelp) helpCnt++;
+
+                        let statusBadge = '';
+                        if (!isOnline) {
+                            statusBadge = '<span class="bg-slate-800 text-slate-400 border border-slate-600 px-2.5 py-1 rounded-lg text-xs font-black">⚪ 離線</span>';
+                        } else if (isFinished) {
+                            statusBadge = '<span class="bg-sky-950 text-sky-300 border border-sky-500 px-2.5 py-1 rounded-lg text-xs font-black">🔵 已完成</span>';
+                        } else if (needsHelp) {
+                            statusBadge = '<span class="bg-amber-950 text-amber-300 border border-amber-500 px-2.5 py-1 rounded-lg text-xs font-black">🟡 可能需要協助</span>';
+                        } else {
+                            statusBadge = '<span class="bg-emerald-950 text-emerald-300 border border-emerald-500 px-2.5 py-1 rounded-lg text-xs font-black">🟢 正常進行</span>';
+                        }
+
+                        const areaInfo = AREAS[(s.area || 1) - 1] || AREAS[0];
+                        const curLv = s.currentLevel || s.area || 1;
+                        const doneLv = s.completedLevels || 0;
+
+                        return `
+                            <div class="p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 ${!isOnline ? 'opacity-65 bg-slate-950/40' : 'hover:bg-slate-800/40'}">
+                                <div class="flex items-center gap-3 min-w-[180px]">
+                                    <span class="font-black text-base sm:text-lg text-white">${s.name || '未命名'}</span>
+                                    ${statusBadge}
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm font-bold">
+                                    <span class="bg-slate-800 px-2.5 py-1 rounded-lg text-amber-200 border border-slate-700">
+                                        第${curLv}關｜${areaInfo.name.replace(/第.關：|最終關：/, '')}
+                                    </span>
+                                    <span class="text-slate-300">已完成：<b class="text-white">${doneLv}/6</b></span>
+                                    <span class="text-emerald-400">答對：<b>${s.correct || 0}</b></span>
+                                    <span class="text-rose-400">答錯：<b>${s.wrong || 0}</b></span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+
+                document.getElementById('td-total-cnt').textContent = `${students.length} 人`;
+                document.getElementById('td-online-cnt').textContent = `${onlineCnt} 人`;
+                document.getElementById('td-help-cnt').textContent = `${helpCnt} 人`;
+                document.getElementById('td-done-cnt').textContent = `${doneCnt} 人`;
+            });
+        }
+
+        async function handleStudentJoinSubmit() {
+            const code = document.getElementById('cls-room-input').value.trim();
+            const nick = document.getElementById('cls-nick-input').value.trim();
+            const btn = document.getElementById('btn-student-join');
+            const errBox = document.getElementById('cls-join-error');
+
+            btn.disabled = true;
+            btn.textContent = '⏳ 正在驗證教室房號並進入...';
+            errBox.classList.add('hidden');
+
+            try {
+                const restored = await ClassroomSyncAdapter.joinRoomAsStudent(code, nick);
+                document.getElementById('classroom-modal').classList.add('hidden');
+                document.getElementById('input-investigator-name').value = nick;
+                startGame('normal', restored);
+                showToast(`🎉 成功加入教室 ${code}！`, `歡迎 ${nick}！你現在可以與同區域的同學一起探索迷霧森林！`);
+            } catch (err) {
+                btn.disabled = false;
+                btn.textContent = '🚀 【加入冒險】';
+                errBox.textContent = `❌ ${err.message}`;
+                errBox.classList.remove('hidden');
+            }
+        }
+
+        function exitClassroomModal() {
+            if (ClassroomSyncAdapter.role === 'teacher') {
+                ClassroomSyncAdapter.stopListening();
+                ClassroomSyncAdapter.role = 'solo';
+                ClassroomSyncAdapter.roomCode = null;
+                updateConnectionUI();
+            }
+            document.getElementById('classroom-modal').classList.add('hidden');
+        }
+
+        /* ==========================================================================
+           二、嚴格依據第八課〈狐假虎威〉教材（第86～93頁）建立六大關卡題庫
+           ========================================================================== */
+        const AREAS = [
+            { id: 1, name: "第一關：文字村落", full: "《文字村落：失落的古字》", startX: 0, endX: 900, quest: "修復文字石碑，取得第 1 枚真相碎片" },
+            { id: 2, name: "第二關：成語森林", full: "《成語森林：狐狸的傳聞》", startX: 900, endX: 1800, quest: "解決森林居民的成語情境，取得第 2 枚碎片" },
+            { id: 3, name: "第三關：古文遺跡", full: "《古文遺跡：「之」的秘密》", startX: 1800, endX: 2700, quest: "解讀古文「之」字密碼，打開古代石門" },
+            { id: 4, name: "第四關：迷霧森林", full: "《迷霧森林：狐狸與老虎》", startX: 2700, endX: 3600, quest: "追蹤狐狸與老虎，理解故事因果脈絡" },
+            { id: 5, name: "第五關：真相審判庭", full: "《真相審判庭》", startX: 3600, endX: 4400, quest: "整理狐狸、老虎、百獸三方證據板" },
+            { id: 6, name: "最終關：表象迷霧", full: "《表象迷霧》", startX: 4400, endX: 5200, quest: "施展【真相之眼】擊破表象迷霧！" }
+        ];
+
+        // 課本第88~92頁生字與詞語題庫
+        const QUESTION_POOLS = {
+            // 第一關：生字、注音、部首、形近字
+            1: [
+                {
+                    q: "【文字石碑修復】《戰國策》收錄許多「寓」言故事。請問「寓」的正確讀音和部首是什麼？",
+                    opts: ["ㄩˋ ／ 宀部", "ㄩˊ ／ 宀部", "ㄩˋ ／ 禺部", "ㄡˇ ／ 人部"],
+                    ans: "ㄩˋ ／ 宀部",
+                    hint1: "「寓」言的讀音跟「遇」見相同，上面有個寶蓋頭（宀）。",
+                    hint2: "「寓」讀作 ㄩˋ，部首是「宀部」，總筆畫 12 畫。"
+                },
+                {
+                    q: "【文字石碑修復】楚國大將昭奚恤聲名顯「赫」，請問「赫」的正確讀音是什麼？",
+                    opts: ["ㄏㄜˋ", "ㄒㄧㄚˋ", "ㄔˋ", "ㄏㄠˇ"],
+                    ans: "ㄏㄜˋ",
+                    hint1: "「赫」由兩個「赤」組成，在「顯赫」中不讀作驚嚇的 ㄒㄧㄚˋ。",
+                    hint2: "「赫」讀作 ㄏㄜˋ，赤部，形容聲名或權勢非常顯耀。"
+                },
+                {
+                    q: "【文字石碑修復】課前想想提到「鷸蚌相爭」，請問「鷸」和「蚌」的部首分別是什麼？",
+                    opts: ["鳥部 ／ 虫部", "羽部 ／ 貝部", "鳥部 ／ 貝部", "隹部 ／ 虫部"],
+                    ans: "鳥部 ／ 虫部",
+                    hint1: "「鷸」是一種水鳥（右邊是鳥）；「蚌」是水裡的貝類，古人歸在虫部。",
+                    hint2: "「鷸」（ㄩˋ）是鳥部；「蚌」（ㄅㄤˋ）是虫部。"
+                },
+                {
+                    q: "【文字石碑修復】「虎不知獸『畏』己而走也」，請問「畏」的部首是什麼？",
+                    opts: ["田部", "鬼部", "衣部", "爪部"],
+                    ans: "田部",
+                    hint1: "看看「畏」字最上面的部件是什麼形狀？",
+                    hint2: "「畏」（ㄨㄟˋ）的部首是「田部」，意思是害怕、敬畏。"
+                },
+                {
+                    q: "【形近字辨識】下面哪一個詞語的用字「完全正確」？",
+                    opts: ["蒙蔽真相（蔽：艸部）", "蒙幣真相（幣：巾部）", "蒙弊真相（弊：廾部）", "蒙敝真相（敝：攴部）"],
+                    ans: "蒙蔽真相（蔽：艸部）",
+                    hint1: "「蒙蔽」是用東西遮蓋隱瞞，與草木遮掩有關，所以是艸部。",
+                    hint2: "「蔽」（ㄅㄧˋ，艸部）是遮蓋；錢「幣」是巾部；作「弊」是廾部。"
+                },
+                {
+                    q: "【形近字辨識】「老虎認為狐狸的話有道理，『於是』跟著狐狸走。」文言文寫作「故『遂』與之行」，請問「遂」的讀音是？",
+                    opts: ["ㄙㄨㄟˋ", "ㄓㄨˊ", "ㄙㄨㄟˊ", "ㄓㄨㄟ"],
+                    ans: "ㄙㄨㄟˋ",
+                    hint1: "「遂」的右邊不是追「逐」（ㄓㄨˊ），念作 ㄙㄨㄟˋ，順遂也是這個字。",
+                    hint2: "「遂」讀作 ㄙㄨㄟˋ，辵部，在古文中是「就、於是」的意思。"
+                }
+            ],
+
+            // 第二關：成語森林情境事件（狐假虎威、鷸蚌相爭、畫蛇添足、落荒而逃、作威作福、虛張聲勢、急中生智）
+            2: [
+                {
+                    q: "【情境事件】籃球場上，1號和3號隊員因為吵架互不傳球，結果被對手趁機搶球得分！教練最適合用哪個成語提醒他們？",
+                    opts: ["鷸蚌相爭", "畫蛇添足", "落荒而逃", "急中生智"],
+                    ans: "鷸蚌相爭",
+                    hint1: "課本第87頁《課前想想》的插圖就是這個場景！雙方相持不下讓第三者得利。",
+                    hint2: "「鷸蚌相爭」比喻兩相爭執必造成兩敗俱傷，讓第三者獲利。"
+                },
+                {
+                    q: "【情境事件】小隊長自己沒有真本領，卻常常把「老師說……」掛在嘴邊來恐嚇同學、欺壓大家。這種行為最適合用哪個成語形容？",
+                    opts: ["狐假虎威", "急中生智", "畫蛇添足", "鷸蚌相爭"],
+                    ans: "狐假虎威",
+                    hint1: "他就像狐狸借用老虎的威風去嚇唬別的動物一樣。",
+                    hint2: "「狐假虎威」比喻藉著有權者的威勢欺壓他人、作威作福。"
+                },
+                {
+                    q: "【情境事件】這篇作文原本結尾寫得非常精彩，他卻又多寫了一段無關的廢話，反而破壞了整篇文章。這叫做什麼？",
+                    opts: ["畫蛇添足", "虛張聲勢", "落荒而逃", "作威作福"],
+                    ans: "畫蛇添足",
+                    hint1: "蛇本來沒有腳，硬幫牠畫上腳，比喻多此一舉而於事無補。",
+                    hint2: "「畫蛇添足」比喻做了多餘的事，反而把事情弄糟。"
+                },
+                {
+                    q: "【情境事件】森林裡突然傳出巨響，膽小的野兔們嚇得顧不得東西、倉皇地四處逃跑。這可以用哪個成語形容？",
+                    opts: ["落荒而逃", "急中生智", "作威作福", "畫蛇添足"],
+                    ans: "落荒而逃",
+                    hint1: "課本第90頁語譯：「百獸看到老虎，全都嚇得□□□□。」",
+                    hint2: "「落荒而逃」形容驚慌失措、倉皇逃走的樣子。"
+                },
+                {
+                    q: "【情境事件】門突然反鎖打不開，大家都很緊張，小華冷靜觀察窗戶旁的門栓，立刻想出解鎖的方法！這展現了什麼？",
+                    opts: ["急中生智", "虛張聲勢", "作威作福", "狐假虎威"],
+                    ans: "急中生智",
+                    hint1: "在緊急危機的狀況下，突然想出應付的好辦法。",
+                    hint2: "「急中生智」指在緊急狀況下突然想出應付的方法。"
+                },
+                {
+                    q: "【情境事件】那隻小狗其實很膽小，卻故意對著大黑狗大聲吠叫、裝出很兇的樣子想嚇阻對方。這叫做什麼？",
+                    opts: ["虛張聲勢", "鷸蚌相爭", "畫蛇添足", "落荒而逃"],
+                    ans: "虛張聲勢",
+                    hint1: "沒有真正的實力，卻故意誇大聲威氣勢來嚇唬或欺騙別人。",
+                    hint2: "「虛張聲勢」指誇大聲威氣勢，用以嚇阻或欺騙他人。"
+                }
+            ],
+
+            // 第三關：古文遺跡「之」的秘密（課本第89、93頁）
+            3: [
+                {
+                    q: "【古文解碼】石門刻著：「虎求百獸而食『之』，得狐。」請問這句話裡的「之」是指誰？",
+                    vernacular: "白話語譯：老虎獵捕各種野獸作為食物（吃牠們），抓到了一隻狐狸。",
+                    opts: ["代名詞，指「百獸」", "代名詞，指「狐狸」", "代名詞，指「老虎」", "助詞，相當於「的」"],
+                    ans: "代名詞，指「百獸」",
+                    hint1: "看看「食」前面寫的是什麼？老虎獵捕「百獸」而吃掉「牠們」。",
+                    hint2: "課本第89頁注釋②：「之」是代名詞，在此指「百獸」。"
+                },
+                {
+                    q: "【古文解碼】石門刻著：「虎以為然，故遂與『之』行。」請問這句話裡的「之」是指誰？",
+                    vernacular: "白話語譯：老虎認為狐狸的話有道理，於是就跟在狐狸後面一起走。",
+                    opts: ["代名詞，指「狐狸」", "代名詞，指「老虎」", "代名詞，指「百獸」", "動詞，到、往的意思"],
+                    ans: "代名詞，指「狐狸」",
+                    hint1: "老虎認為狐狸說得對，所以就和「牠（狐狸）」一起走。",
+                    hint2: "課本第89頁注釋⑫：「之」是代名詞，在此指「狐狸」。"
+                },
+                {
+                    q: "【古文解碼】石門刻著：「獸見『之』皆走。」請問百獸看見「誰」才全部逃跑？這裡的「之」指誰？",
+                    vernacular: "白話語譯：百獸看到老虎（和狐狸），全都嚇得落荒而逃。",
+                    opts: ["代名詞，指「老虎」", "代名詞，指「天帝」", "助詞，沒有特別意思", "動詞，到、往的意思"],
+                    ans: "代名詞，指「老虎」",
+                    hint1: "後面接著寫「虎不知獸畏己而走也」，可見百獸真正害怕的是老虎！",
+                    hint2: "課本第89頁注釋⑬：「之」是代名詞，在此指「老虎」。"
+                },
+                {
+                    q: "【古文解碼】石門刻著：「觀百獸『之』見我而敢不走乎？」請問這裡的「之」是什麼詞性與意思？",
+                    vernacular: "白話語譯：看看百獸看見我（這件事情），有誰敢不逃跑呢？",
+                    opts: ["助詞，無義（連接「百獸」與「見我」）", "代名詞，指「老虎」", "代名詞，指「狐狸」", "動詞，到、往的意思"],
+                    ans: "助詞，無義（連接「百獸」與「見我」）",
+                    hint1: "課本第93頁《語文讀寫》有特別說明這個「之」的用法喔！",
+                    hint2: "課本第93頁：這個「之」是助詞，連接「百獸」和「見我」，沒有特別的意思。"
+                },
+                {
+                    q: "【古文延伸應用】課本第93頁查字典：「吾欲『之』南海」與「赤子『之』心」，這兩個「之」的意思分別是？",
+                    vernacular: "語譯：我想要「前往」南海；像嬰兒般純潔「的」心。",
+                    opts: ["動詞「到、往」 ／ 助詞「的」", "代名詞「狐狸」 ／ 代名詞「老虎」", "助詞「的」 ／ 動詞「到、往」", "代名詞「百獸」 ／ 助詞「無義」"],
+                    ans: "動詞「到、往」 ／ 助詞「的」",
+                    hint1: "「欲之南海」是想要去南海；「赤子之心」是純潔的心。",
+                    hint2: "課本第93頁：①吾欲「之」南海（動詞：到、往）；③赤子「之」心（助詞：相當於白話的「的」）。"
+                }
+            ],
+
+            // 第四關：迷霧森林課文理解（起因、經過、結果、背景出處）
+            4: [
+                {
+                    q: "【故事起源】〈狐假虎威〉這則寓言出自哪一本古書？大臣江乙用這個故事向楚宣王說明什麼？",
+                    opts: ["出自《戰國策》，說明北方各國真正害怕的是楚宣王的武力", "出自《論語》，說明狐狸是森林裡最聰明的動物", "出自《戰國策》，說明大將昭奚恤比國王還要強大", "出自《史記》，說明老虎和狐狸是好朋友"],
+                    ans: "出自《戰國策》，說明北方各國真正害怕的是楚宣王的武力",
+                    hint1: "課本第88頁《背景說明》提到西漢劉向編纂的書名，以及楚宣王與昭奚恤的故事。",
+                    hint2: "北方各國害怕的不是昭奚恤，而是他背後楚宣王強大的武力。"
+                },
+                {
+                    q: "【起因與動機】當老虎抓到狐狸時，狐狸為什麼敢說「子無敢食我也（你才不敢吃我呢）」？",
+                    opts: ["狐狸假稱自己是天帝派來管理百獸的，想騙老虎不敢吃牠", "狐狸身上帶有武器可以打敗老虎", "天帝真的寫了一封信交給狐狸", "狐狸想請老虎吃大餐"],
+                    ans: "狐狸假稱自己是天帝派來管理百獸的，想騙老虎不敢吃牠",
+                    hint1: "狐狸在生死關頭編造了「天帝使我長百獸」的謊言。",
+                    hint2: "狐狸聲稱吃牠就是違背天帝命令，藉此保住性命。"
+                },
+                {
+                    q: "【經過與策略】為了讓老虎相信自己的話，狐狸提出了什麼驗證方法？",
+                    opts: ["狐狸走在前面，老虎跟在後面，一起看百獸的反應", "老虎走在前面開路，狐狸躲在樹後面偷看", "請百獸一起來森林開投票大會", "狐狸先跑去通知百獸假裝害怕"],
+                    ans: "狐狸走在前面，老虎跟在後面，一起看百獸的反應",
+                    hint1: "原文：「吾為子先行，子隨我後」。",
+                    hint2: "狐狸故意讓自己走在前面，老虎緊跟在後，製造百獸怕狐狸的假象。"
+                },
+                {
+                    q: "【修辭與說話技巧】狐狸對老虎說：「觀百獸之見我而敢不走乎？」這句話使用了哪一種修辭來增強說服力？",
+                    opts: ["設問修辭（用問句引導老虎跟隨驗證）", "誇飾修辭（誇大百獸逃跑的速度）", "擬人修辭（把百獸當作人類描寫）", "類疊修辭（重複使用相同的字詞）"],
+                    ans: "設問修辭（用問句引導老虎跟隨驗證）",
+                    hint1: "課本第89、90頁的《修辭》欄有解析這句問句的作用！",
+                    hint2: "這裡使用「設問」修辭，表面詢問老虎，實際上暗示「百獸一定會逃跑」，引導老虎跟隨驗證。"
+                }
+            ],
+
+            // 第六關：Final Boss「表象迷霧」決戰題
+            6: [
+                {
+                    q: "【表象迷霧的迷惑】迷霧吼道：「百獸一看到狐狸走過來就全部逃跑，這證明百獸最害怕的就是狐狸！」請用證據反駁它！",
+                    opts: ["百獸真正害怕的是跟在狐狸身後的老虎，狐狸只是借用老虎的威勢！", "百獸逃跑是因為森林裡突然下大雨了！", "百獸害怕的是天帝派來的使者！", "老虎走得太慢，所以百獸先回家睡覺了！"],
+                    ans: "百獸真正害怕的是跟在狐狸身後的老虎，狐狸只是借用老虎的威勢！",
+                    hint1: "回想你在第五關《真相審判庭》整理的百獸證詞！",
+                    hint2: "百獸看到的是跟在後面的兇猛老虎，才嚇得落荒而逃。"
+                },
+                {
+                    q: "【最終核心奧義】〈狐假虎威〉這則寓言最想告訴我們什麼做人處事的道理？施展【真相之眼】吧！",
+                    opts: ["對事物不能只看表面，要深入觀察、思考，才不會被表象蒙蔽。", "遇到危險時只要會說謊就能解決所有問題。", "只要跟在強者後面，就可以隨意欺負弱小的人。", "看到別人都逃跑時，不需要思考只要跟著跑就好。"],
+                    ans: "對事物不能只看表面，要深入觀察、思考，才不會被表象蒙蔽。",
+                    hint1: "課本第92頁《多元思考》：「對於各種事物不可只看表面，要深入的觀察、思考，才不會被表象所蒙蔽。」",
+                    hint2: "不僅不要仗勢欺人，面對任何事情更要深入觀察與獨立思考，看穿表面現象！"
+                }
+            ]
+        };
+
+        /* ==========================================================================
+           三、遊戲狀態、地圖互動物件與角色屬性
+           ========================================================================== */
+        const canvas = document.getElementById('world-canvas');
+        const ctx = canvas.getContext('2d');
+        let cw = window.innerWidth;
+        let ch = window.innerHeight;
+
+        function resizeCanvas() {
+            cw = window.innerWidth;
+            ch = window.innerHeight;
+            canvas.width = cw;
+            canvas.height = ch;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let screenState = 'TITLE'; // 'TITLE' | 'EXPLORE' | 'DIALOGUE' | 'BATTLE' | 'EVIDENCE' | 'ENDING'
+        let playMode = 'normal';
+        let challengeUnlocked = false;
+
+        const player = {
+            name: '真相調查員',
+            x: 140,
+            dir: 1,
+            lv: 1,
+            exp: 0,
+            hp: 100,
+            maxHp: 100,
+            gold: 0,
+            shards: [false, false, false, false, false, false], // 6 枚真相碎片
+            walkCycle: 0,
+            anim: 'idle', // 'idle' | 'walk' | 'attack' | 'hurt'
+            animTimer: 0,
+            shieldOn: false,
+            stats: { correct: 0, wrong: 0, firstTry: 0, totalQ: 0 }
+        };
+
+        let camX = 0;
+        const moveInput = { left: false, right: false };
+        let nearbyObj = null;
+        let activeObj = null;
+
+        // 6 個區域的互動實體（石碑、NPC、動物證人、石門、審判庭、Final Boss）
+        function createEntities() {
+            return [
+                // 第一關：文字村落
+                { id: 'npc_1', area: 1, type: 'npc', x: 300, name: '村落老學者', done: false, msg: "調查員你好！村裡的《戰國策》文字石碑被迷霧侵蝕，好幾個生字和注音都模糊了，請你幫忙修復石碑！" },
+                { id: 'stele_1', area: 1, type: 'stele', x: 640, name: '戰國文字石碑', done: false, isMain: true, qCount: 3, hp: 30, maxHp: 30, msg: "石碑上刻著〈狐假虎威〉的生字謎題，答對 3 題即可讓石碑重現光芒！" },
+
+                // 第二關：成語森林
+                { id: 'npc_2', area: 2, type: 'npc', x: 1150, name: '森林巡守員', done: false, msg: "最近森林裡流傳著『狐狸變成百獸之王』的奇怪傳聞，居民們遇到好多成語難題，快去幫幫他們！" },
+                { id: 'event_2', area: 2, type: 'spirit', x: 1520, name: '寓言傳聞樹精', done: false, isMain: true, qCount: 3, hp: 30, maxHp: 30, msg: "樹精考驗你是否能正確運用《戰國策》與課文中的成語！" },
+
+                // 第三關：古文遺跡
+                { id: 'npc_3', area: 3, type: 'npc', x: 2020, name: '古文研究員', done: false, msg: "遺跡石門上寫著〈狐假虎威〉的文言文，裡面出現了好幾個『之』字，在不同句子裡代表不同對象喔！" },
+                { id: 'gate_3', area: 3, type: 'gate', x: 2420, name: '「之」字古文石門', done: false, isMain: true, qCount: 3, hp: 30, maxHp: 30, msg: "石門機關啟動！解讀古文中「之」字的意思（可切換原文與白話語譯），才能打開石門！" },
+
+                // 第四關：迷霧森林（狐狸與老虎）
+                { id: 'fox_tiger_4', area: 4, type: 'foxtiger', x: 3150, name: '狐狸與老虎', done: false, isMain: true, qCount: 3, hp: 30, maxHp: 30, msg: "你親眼看見狐狸大搖大擺走在前面，老虎跟在後面，百獸紛紛逃跑！回答因果問題追蹤真相吧！" },
+
+                // 第五關：真相審判庭
+                { id: 'court_5', area: 5, type: 'court', x: 3980, name: '真相審判庭・證據板', done: false, isMain: true, msg: "你已集齊狐狸、老虎與百獸的三方證詞！請開啟【真相證據板】進行角色、行為、原因與結果配對！" },
+
+                // 最終關：表象迷霧 Boss
+                { id: 'boss_6', area: 6, type: 'boss', x: 4820, name: '【Boss】表象迷霧', done: false, isMain: true, qCount: 2, hp: 100, maxHp: 100, msg: "巨大的『表象迷霧』籠罩森林！它試圖用錯誤的表面現象迷惑你，準備使用【真相之眼】反駁它！" }
+            ];
+        }
+
+        let worldEntities = [];
+
+        // 戰鬥狀態
+        let battle = {
+            target: null,
+            questions: [],
+            qIdx: 0,
+            skill: 'slash',
+            wrongAttempts: 0,
+            hintTier: 0,
+            showVernacular: false,
+            locked: false,
+            slashTimer: 0,
+            truthEyeTimer: 0,
+            enemyHurtTimer: 0,
+            popups: []
+        };
+
+        /* ==========================================================================
+           四、開始遊戲、HUD 更新與移動互動（含嚴格循序關卡解鎖）
+           ========================================================================== */
+        const PROGRESS_STORAGE_KEY = 'fox_tiger_truth_rpg_progress_v1';
+
+        function loadSavedShards() {
+            try {
+                const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+                if (raw) {
+                    const arr = JSON.parse(raw);
+                    if (Array.isArray(arr) && arr.length === 6) {
+                        // 確保循序一致性：若第 i-1 關未完成，第 i 關不可為 true
+                        const clean = [false, false, false, false, false, false];
+                        for (let i = 0; i < 6; i++) {
+                            if (i === 0) clean[i] = !!arr[i];
+                            else clean[i] = clean[i - 1] && !!arr[i];
+                        }
+                        return clean;
+                    }
+                }
+            } catch (e) {}
+            return [false, false, false, false, false, false];
+        }
+
+        function saveProgressShards() {
+            try {
+                localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(player.shards));
+            } catch (e) {}
+        }
+
+        function isAreaUnlocked(areaId) {
+            if (areaId <= 1) return true;
+            return !!player.shards[areaId - 2];
+        }
+
+        function getMaxAllowedX() {
+            for (let i = 0; i < AREAS.length; i++) {
+                if (!player.shards[i]) {
+                    return AREAS[i].endX - 40;
+                }
+            }
+            return 5080;
+        }
+
+        function startGame(mode, restoredRemoteData = null) {
+            initAudio();
+            playMode = mode;
+            const nameVal = document.getElementById('input-investigator-name').value.trim();
+            player.name = nameVal || '真相調查員';
+            player.x = 140;
+            player.dir = 1;
+            player.lv = 1;
+            player.exp = 0;
+            player.hp = 100;
+            player.gold = 0;
+
+            if (mode === 'normal' && restoredRemoteData && typeof restoredRemoteData.completedLevels === 'number') {
+                // 從 Firebase 恢復同一教室的學習進度
+                const completedCnt = Math.min(6, Math.max(0, restoredRemoteData.completedLevels));
+                player.shards = [false, false, false, false, false, false].map((_, i) => i < completedCnt);
+                player.stats = {
+                    correct: restoredRemoteData.correct || 0,
+                    wrong: restoredRemoteData.wrong || 0,
+                    firstTry: restoredRemoteData.correct || 0,
+                    totalQ: (restoredRemoteData.correct || 0) + (restoredRemoteData.wrong || 0)
+                };
+                if (typeof restoredRemoteData.x === 'number') {
+                    player.x = Math.min(getMaxAllowedX(), Math.max(140, restoredRemoteData.x));
+                }
+                saveProgressShards();
+            } else if (mode === 'normal' && ClassroomSyncAdapter.role === 'solo') {
+                // 單人模式若從結束畫面點擊「重新冒險」則重置進度；首次進入則讀取本機進度防止重新整理跳關
+                const isRestartFromEnding = (screenState === 'ENDING');
+                player.shards = isRestartFromEnding ? [false, false, false, false, false, false] : loadSavedShards();
+                player.stats = { correct: 0, wrong: 0, firstTry: 0, totalQ: 0 };
+                saveProgressShards();
+            } else {
+                player.shards = [false, false, false, false, false, false];
+                player.stats = { correct: 0, wrong: 0, firstTry: 0, totalQ: 0 };
+                saveProgressShards();
+            }
+
+            player.anim = 'idle';
+            player.shieldOn = false;
+
+            worldEntities = createEntities();
+            // 同步已完成關卡的實體狀態
+            worldEntities.forEach(ent => {
+                if (player.shards[ent.area - 1]) {
+                    ent.done = true;
+                }
+            });
+
+            // 防止透過修改位置跳關：確保玩家位於已解鎖區域內
+            const maxX = getMaxAllowedX();
+            if (player.x > maxX) player.x = 140;
+            camX = Math.max(0, Math.min(5200 - cw, player.x - cw * 0.35));
+
+            document.getElementById('title-screen').classList.add('hidden');
+            document.getElementById('ending-screen').classList.add('hidden');
+            document.getElementById('battle-ui').classList.add('hidden');
+            document.getElementById('evidence-overlay').classList.add('hidden');
+            document.getElementById('hud-bar').classList.remove('hidden');
+            document.getElementById('explore-controls').classList.remove('hidden');
+
+            screenState = 'EXPLORE';
+            updateHUD();
+            showToast("調查開始！", "必須依序解開各關卡謎題，取得真相碎片才能前往下一區！");
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-hero-name').textContent = player.name;
+            document.getElementById('hud-lv').textContent = player.lv;
+            document.getElementById('hud-hp-text').textContent = `${player.hp}/${player.maxHp}`;
+            document.getElementById('hud-hp-bar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+            document.getElementById('hud-gold').textContent = String(player.gold).padStart(3, '0');
+            const shardCnt = player.shards.filter(Boolean).length;
+            document.getElementById('hud-shards').textContent = `${shardCnt} / 6`;
+
+            const area = AREAS.find(a => player.x >= a.startX && player.x < a.endX) || AREAS[5];
+            document.getElementById('hud-area-tag').textContent = area.name;
+            document.getElementById('hud-quest').textContent = area.quest;
+
+            ClassroomSyncAdapter.syncProgress({
+                area: area.id,
+                currentLevel: area.id,
+                completedLevels: shardCnt,
+                correct: player.stats.correct,
+                wrong: player.stats.wrong,
+                finished: shardCnt === 6
+            });
+        }
+
+        function setMove(dir, val) {
+            moveInput[dir] = val;
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveInput.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveInput.right = true;
+            if ((e.key === ' ' || e.key === 'Enter') && screenState === 'EXPLORE' && nearbyObj) {
+                e.preventDefault();
+                triggerInteraction();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveInput.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveInput.right = false;
+        });
+
+        function triggerInteraction() {
+            if (screenState !== 'EXPLORE' || !nearbyObj) return;
+            moveInput.left = moveInput.right = false;
+            activeObj = nearbyObj;
+            playTone(480, 'sine', 0.1);
+
+            if (!isAreaUnlocked(activeObj.area)) {
+                showToast("🔒 區域尚未解鎖", "必須先完成前一個區域，才能繼續前進！");
+                return;
+            }
+
+            const shardCnt = player.shards.filter(Boolean).length;
+            if (activeObj.type === 'boss' && shardCnt < 5) {
+                openDialogue("迷霧結界", "最終封印", `表象迷霧太過濃厚！請先完成前面五個區域並取得真相碎片（目前 ${shardCnt}/5 枚），才能挑戰最終 Boss！`, [
+                    { label: "【繼續調查】", cls: "bg-amber-400 text-slate-950", fn: closeDialogue }
+                ]);
+                return;
+            }
+
+            if (activeObj.type === 'npc') {
+                openDialogue(activeObj.name, "森林線索", activeObj.msg, [
+                    { label: "【明白了，前往調查】", cls: "bg-amber-400 text-slate-950", fn: () => { activeObj.done = true; closeDialogue(); } }
+                ]);
+            } else if (activeObj.type === 'court') {
+                openDialogue(activeObj.name, "第五關核心", activeObj.msg, [
+                    { label: "稍後再說", cls: "bg-slate-700 text-white", fn: closeDialogue },
+                    { label: "⚖️ 【開啟真相證據板】", cls: "bg-amber-400 text-slate-950", fn: openEvidenceBoard }
+                ]);
+            } else {
+                const actionLabel = activeObj.type === 'boss' ? "⚔️ 【迎戰表象迷霧】" : "🔍 【開始解謎調查】";
+                openDialogue(activeObj.name, AREAS[activeObj.area - 1].full, activeObj.done ? "這個謎題已經解開囉！要再次練習嗎？" : activeObj.msg, [
+                    { label: "離開", cls: "bg-slate-700 text-white", fn: closeDialogue },
+                    { label: actionLabel, cls: "bg-amber-400 text-slate-950", fn: () => startBattle(activeObj) }
+                ]);
+            }
+        }
+
+        function openDialogue(speaker, role, text, buttons) {
+            screenState = 'DIALOGUE';
+            document.getElementById('explore-controls').classList.add('hidden');
+            document.getElementById('dlg-speaker').textContent = speaker;
+            document.getElementById('dlg-role').textContent = role;
+            document.getElementById('dlg-text').textContent = text;
+
+            const box = document.getElementById('dlg-actions');
+            box.innerHTML = '';
+            buttons.forEach(b => {
+                const btn = document.createElement('button');
+                btn.className = `btn-rpg font-black px-5 py-2.5 rounded-xl text-sm sm:text-base ${b.cls}`;
+                btn.textContent = b.label;
+                btn.onclick = b.fn;
+                box.appendChild(btn);
+            });
+            document.getElementById('dialogue-overlay').classList.remove('hidden');
+        }
+
+        function closeDialogue() {
+            document.getElementById('dialogue-overlay').classList.add('hidden');
+            document.getElementById('explore-controls').classList.remove('hidden');
+            screenState = 'EXPLORE';
+        }
+
+        /* ==========================================================================
+           五、第五關「真相審判庭」證據板邏輯
+           ========================================================================== */
+        function openEvidenceBoard() {
+            document.getElementById('dialogue-overlay').classList.add('hidden');
+            screenState = 'EVIDENCE';
+            document.getElementById('evidence-feedback').textContent = '';
+            document.getElementById('evidence-overlay').classList.remove('hidden');
+        }
+
+        function verifyEvidenceBoard() {
+            const foxAct = document.getElementById('ev-fox-act').value;
+            const foxWhy = document.getElementById('ev-fox-why').value;
+            const tigerAct = document.getElementById('ev-tiger-act').value;
+            const tigerRes = document.getElementById('ev-tiger-res').value;
+            const beastAct = document.getElementById('ev-beast-act').value;
+            const beastWhy = document.getElementById('ev-beast-why').value;
+
+            const fb = document.getElementById('evidence-feedback');
+            if (!foxAct || !foxWhy || !tigerAct || !tigerRes || !beastAct || !beastWhy) {
+                fb.innerHTML = '<span class="text-rose-600">⚠️ 請把三個角色的證據空格全部選滿喔！</span>';
+                return;
+            }
+
+            player.stats.totalQ++;
+            if (foxAct === 'walk_front' && foxWhy === 'survive' &&
+                tigerAct === 'follow' && tigerRes === 'misjudge' &&
+                beastAct === 'flee' && beastWhy === 'fear_tiger') {
+
+                playTone(587, 'triangle', 0.15);
+                playTone(880, 'triangle', 0.25, 0.12);
+                player.stats.correct++;
+                player.stats.firstTry++;
+
+                activeObj.done = true;
+                player.shards[4] = true; // 第5枚真相碎片
+                saveProgressShards();
+                player.gold += 50;
+                gainExp(50);
+                updateHUD();
+
+                document.getElementById('evidence-overlay').classList.add('hidden');
+                document.getElementById('explore-controls').classList.remove('hidden');
+                screenState = 'EXPLORE';
+                showToast("⚖️ 真相判決成立！", "獲得第 5 枚【真相碎片】！最終關《表象迷霧》已解鎖！");
+            } else {
+                playTone(190, 'sawtooth', 0.22);
+                player.stats.wrong++;
+                fb.innerHTML = '<span class="text-rose-600">❌ 證詞配對有誤喔！提示：狐狸故意走在前面，老虎跟在後面，百獸真正害怕的是老虎！</span>';
+            }
+        }
+
+        /* ==========================================================================
+           六、RPG 戰鬥與古文解碼系統
+           ========================================================================== */
+        function startBattle(targetObj) {
+            document.getElementById('dialogue-overlay').classList.add('hidden');
+            document.getElementById('explore-controls').classList.add('hidden');
+            screenState = 'BATTLE';
+
+            const pool = QUESTION_POOLS[targetObj.area] || QUESTION_POOLS[1];
+            const picked = targetObj.area === 6
+                ? [...pool] // Boss 戰固定考兩題核心題
+                : [...pool].sort(() => Math.random() - 0.5).slice(0, targetObj.qCount || 3);
+
+            targetObj.hp = targetObj.maxHp;
+            battle = {
+                target: targetObj,
+                questions: picked,
+                qIdx: 0,
+                skill: targetObj.area === 3 ? 'decode' : (targetObj.area === 6 ? 'truth' : 'slash'),
+                wrongAttempts: 0,
+                hintTier: 0,
+                showVernacular: false,
+                locked: false,
+                slashTimer: 0,
+                truthEyeTimer: 0,
+                enemyHurtTimer: 0,
+                popups: []
+            };
+            player.shieldOn = false;
+            player.anim = 'idle';
+
+            updateEnemyBar();
+            document.getElementById('battle-ui').classList.remove('hidden');
+            document.getElementById('battle-scroll-panel').classList.add('hidden');
+            document.getElementById('battle-skill-bar').classList.remove('hidden');
+            document.getElementById('battle-msg').textContent = `⚔️ 面對【${targetObj.name}】，請選擇技能發動調查攻擊：`;
+        }
+
+        function updateEnemyBar() {
+            const t = battle.target;
+            document.getElementById('enemy-name').textContent = t.name;
+            document.getElementById('enemy-badge').textContent = t.type === 'boss' ? 'FINAL BOSS' : AREAS[t.area - 1].name;
+            document.getElementById('enemy-hp-bar').style.width = `${Math.max(0, (t.hp / t.maxHp) * 100)}%`;
+            document.getElementById('enemy-hp-text').textContent = `${Math.max(0, t.hp)} / ${t.maxHp}`;
+        }
+
+        function chooseSkill(sk) {
+            battle.skill = sk;
+            const names = { slash: '⚔️ 文字斬擊', decode: '📜 古文解碼', truth: '👁️ 真相推理' };
+            document.getElementById('battle-skill-bar').classList.add('hidden');
+            openQuestionScroll(names[sk] || '⚔️ 文字斬擊');
+        }
+
+        function useHintShield() {
+            playTone(523, 'sine', 0.2);
+            player.shieldOn = true;
+            ClassroomSyncAdapter.syncProgress({ needHelp: true });
+
+            if (document.getElementById('battle-scroll-panel').classList.contains('hidden')) {
+                chooseSkill(battle.skill);
+            }
+
+            const q = battle.questions[battle.qIdx];
+            const box = document.getElementById('scroll-hint-box');
+            const txt = document.getElementById('scroll-hint-text');
+            box.classList.remove('hidden');
+
+            if (battle.hintTier === 0) {
+                txt.textContent = q.hint1;
+                battle.hintTier = 1;
+            } else {
+                txt.textContent = q.hint2;
+            }
+        }
+
+        function toggleVernacularText() {
+            battle.showVernacular = !battle.showVernacular;
+            const q = battle.questions[battle.qIdx];
+            const vBox = document.getElementById('scroll-vernacular-box');
+            if (battle.showVernacular && q.vernacular) {
+                vBox.classList.remove('hidden');
+                vBox.textContent = q.vernacular;
+            } else {
+                vBox.classList.add('hidden');
+            }
+        }
+
+        function openQuestionScroll(skillLabel) {
+            const q = battle.questions[battle.qIdx];
+            battle.wrongAttempts = 0;
+            battle.hintTier = 0;
+            battle.showVernacular = false;
+            battle.locked = false;
+
+            document.getElementById('scroll-skill-tag').textContent = `${skillLabel}（第 ${battle.qIdx + 1}/${battle.questions.length} 題）`;
+            document.getElementById('scroll-q-body').textContent = q.q;
+            document.getElementById('scroll-hint-box').classList.add('hidden');
+            document.getElementById('scroll-vernacular-box').classList.add('hidden');
+
+            // 若有古文語譯則顯示切換按鈕
+            const vBtn = document.getElementById('btn-toggle-vernacular');
+            if (q.vernacular) {
+                vBtn.classList.remove('hidden');
+            } else {
+                vBtn.classList.add('hidden');
+            }
+
+            // 隨機排列選項位置
+            const shuffled = [...q.opts].sort(() => Math.random() - 0.5);
+            const labels = ['A', 'B', 'C', 'D'];
+            const grid = document.getElementById('scroll-options');
+            grid.innerHTML = '';
+
+            shuffled.forEach((optText, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-rpg bg-white hover:bg-amber-100 border-2 border-amber-700 rounded-xl p-3 text-left flex items-center gap-2.5 cursor-pointer';
+                btn.innerHTML = `
+                    <span class="w-8 h-8 rounded-lg bg-amber-700 text-white font-black flex items-center justify-center shrink-0">${labels[i]}</span>
+                    <span class="font-black text-base sm:text-lg text-slate-900">${optText}</span>
+                `;
+                btn.onclick = () => handleBattleAnswer(btn, optText === q.ans);
+                grid.appendChild(btn);
+            });
+
+            document.getElementById('battle-scroll-panel').classList.remove('hidden');
+        }
+
+        function handleBattleAnswer(btn, isCorrect) {
+            if (battle.locked) return;
+            const target = battle.target;
+
+            if (isCorrect) {
+                battle.locked = true;
+                player.stats.totalQ++;
+                player.stats.correct++;
+                if (battle.wrongAttempts === 0) player.stats.firstTry++;
+
+                btn.className = 'btn-rpg bg-emerald-600 border-2 border-emerald-900 rounded-xl p-3 text-left flex items-center gap-2.5 text-white';
+                btn.querySelector('span:last-child').className = 'font-black text-base sm:text-lg text-white';
+
+                playTone(587, 'triangle', 0.14);
+                playTone(880, 'triangle', 0.24, 0.1);
+
+                player.anim = 'attack';
+                player.animTimer = 0.6;
+
+                const isBossFinal = (target.type === 'boss' && battle.qIdx === battle.questions.length - 1);
+                if (isBossFinal) {
+                    battle.truthEyeTimer = 1.4;
+                    showToast("👁️ 最終奧義：【真相之眼】！", "金色光芒穿透迷霧，徹底擊破「表象迷霧」！");
+                } else {
+                    battle.slashTimer = 0.65;
+                }
+
+                // 答對後清除「需要協助」標記
+                ClassroomSyncAdapter.syncProgress({ needHelp: false });
+
+                const dmg = Math.ceil(target.maxHp / battle.questions.length);
+                setTimeout(() => {
+                    target.hp = Math.max(0, target.hp - dmg);
+                    battle.enemyHurtTimer = 0.45;
+                    battle.popups.push({ text: `-${dmg}`, x: cw * 0.72, y: ch * 0.44, alpha: 1, color: '#facc15' });
+                    updateEnemyBar();
+
+                    setTimeout(() => {
+                        battle.qIdx++;
+                        if (battle.qIdx < battle.questions.length) {
+                            document.getElementById('battle-scroll-panel').classList.add('hidden');
+                            document.getElementById('battle-skill-bar').classList.remove('hidden');
+                            document.getElementById('battle-msg').textContent = "🔥 繼續乘勝追擊！選擇技能完成下一道調查：";
+                        } else {
+                            finishBattleWin(target);
+                        }
+                    }, 750);
+                }, 300);
+
+            } else {
+                battle.wrongAttempts++;
+                player.stats.wrong++;
+                playTone(185, 'sawtooth', 0.24);
+
+                btn.classList.add('bg-rose-600', 'border-rose-900', 'animate-shake');
+                btn.querySelector('span:last-child').classList.add('text-white');
+                setTimeout(() => {
+                    btn.classList.remove('bg-rose-600', 'border-rose-900', 'animate-shake');
+                    btn.querySelector('span:last-child').classList.remove('text-white');
+                }, 600);
+
+                player.anim = 'hurt';
+                player.animTimer = 0.45;
+                player.hp = Math.max(20, player.hp - 15);
+                battle.popups.push({ text: "-15 HP", x: cw * 0.28, y: ch * 0.48, alpha: 1, color: '#fb7185' });
+                updateHUD();
+
+                useHintShield();
+            }
+        }
+
+        function finishBattleWin(target) {
+            target.done = true;
+            const areaIdx = target.area - 1;
+            const firstTime = !player.shards[areaIdx];
+            player.shards[areaIdx] = true;
+            saveProgressShards();
+
+            if (firstTime) {
+                player.gold += 40;
+                gainExp(50);
+            }
+            updateHUD();
+
+            document.getElementById('battle-ui').classList.add('hidden');
+
+            if (target.type === 'boss') {
+                // 全破結局！
+                challengeUnlocked = true;
+                document.getElementById('btn-title-challenge').classList.remove('hidden');
+                document.getElementById('hud-bar').classList.add('hidden');
+
+                const total = Math.max(1, player.stats.totalQ);
+                const rate = Math.round((player.stats.firstTry / total) * 100);
+                document.getElementById('stat-first-rate').textContent = `${rate}%`;
+                document.getElementById('stat-correct-cnt').textContent = `${player.stats.correct} 題`;
+                document.getElementById('stat-wrong-cnt').textContent = `${player.stats.wrong} 次`;
+
+                screenState = 'ENDING';
+                document.getElementById('ending-screen').classList.remove('hidden');
+            } else {
+                document.getElementById('explore-controls').classList.remove('hidden');
+                screenState = 'EXPLORE';
+                const nextAreaName = AREAS[target.area] ? AREAS[target.area].name : '下一區域';
+                showToast(`💎 獲得第 ${target.area} 枚【真相碎片】！`, `【${nextAreaName}】已解鎖！繼續向右探索吧！`);
+            }
+        }
+
+        function gainExp(amt) {
+            player.exp += amt;
+            player.lv = Math.floor(player.exp / 50) + 1;
+        }
+
+        /* ==========================================================================
+           七、輔助視窗、語音朗讀與合成音效
+           ========================================================================== */
+        function openModal(id) {
+            if (id === 'map-jump-modal') {
+                const list = document.getElementById('area-jump-list');
+                list.innerHTML = '';
+                AREAS.forEach((a, i) => {
+                    const cleared = !!player.shards[i];
+                    const unlocked = isAreaUnlocked(a.id);
+
+                    let badgeText = '';
+                    let badgeCls = '';
+                    if (cleared) {
+                        badgeText = '✓ 已完成';
+                        badgeCls = 'bg-emerald-600 text-white';
+                    } else if (unlocked) {
+                        badgeText = '▶ 可挑戰';
+                        badgeCls = 'bg-amber-400 text-slate-950';
+                    } else {
+                        badgeText = '🔒 未解鎖';
+                        badgeCls = 'bg-slate-800 text-slate-400 border border-slate-600';
+                    }
+
+                    const btn = document.createElement('button');
+                    btn.className = `btn-rpg w-full border rounded-xl p-3 flex items-center justify-between text-left ${
+                        unlocked
+                            ? 'bg-slate-800 hover:bg-slate-700 border-emerald-700 cursor-pointer'
+                            : 'bg-slate-900/70 border-slate-700 opacity-75 cursor-not-allowed'
+                    }`;
+                    btn.innerHTML = `
+                        <div>
+                            <div class="font-black ${unlocked ? 'text-amber-300' : 'text-slate-400'} text-sm">${a.full}</div>
+                            <div class="text-xs text-slate-300">${a.quest}</div>
+                        </div>
+                        <span class="px-3 py-1 rounded-lg font-black text-xs shrink-0 ${badgeCls}">
+                            ${badgeText}
+                        </span>
+                    `;
+                    btn.onclick = () => {
+                        if (!unlocked) {
+                            playTone(200, 'sawtooth', 0.16);
+                            showToast("🔒 尚未解鎖", "必須先完成前一個區域，才能繼續前進！");
+                            return;
+                        }
+                        player.x = a.startX + 140;
+                        closeModal('map-jump-modal');
+                        updateHUD();
+                    };
+                    list.appendChild(btn);
+                });
+            }
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'zh-TW';
+                u.rate = 0.95;
+                window.speechSynthesis.speak(u);
+            }
+        }
+
+        function speakCurrentQuestion() {
+            const q = battle.questions[battle.qIdx];
+            if (q) speakText(q.q);
+        }
+
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function toggleAudio() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('btn-audio').textContent = soundEnabled ? '🔊' : '🔇';
+        }
+
+        function playTone(freq, type, dur, delay = 0) {
+            if (!soundEnabled) return;
+            initAudio();
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+            gain.gain.setValueAtTime(0.12, audioCtx.currentTime + delay);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + dur);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(audioCtx.currentTime + delay);
+            osc.stop(audioCtx.currentTime + delay + dur);
+        }
+
+        function showToast(title, desc) {
+            const el = document.getElementById('toast-banner');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-desc').textContent = desc;
+            el.classList.remove('hidden');
+            clearTimeout(el._t);
+            el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+        }
+
+        /* ==========================================================================
+           八、日系奇幻 × 戰國竹林場景與角色繪製引擎 (Canvas)
+           ========================================================================== */
+        function drawBambooForestBackground(groundY, cameraX, areaId) {
+            // 天空與迷霧漸層
+            const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+            if (areaId <= 2) {
+                sky.addColorStop(0, '#064e3b');
+                sky.addColorStop(1, '#a7f3d0');
+            } else if (areaId === 3) {
+                sky.addColorStop(0, '#1e293b');
+                sky.addColorStop(1, '#fde68a');
+            } else if (areaId <= 5) {
+                sky.addColorStop(0, '#134e4a');
+                sky.addColorStop(1, '#cbd5e1');
+            } else {
+                // 最終關：表象迷霧暗紫天空
+                sky.addColorStop(0, '#1e1b4b');
+                sky.addColorStop(1, '#6b21a8');
+            }
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, cw, groundY);
+
+            // 遠景竹林剪影 (視差 0.3)
+            const bScroll = (cameraX * 0.3) % 160;
+            for (let x = -bScroll; x < cw + 160; x += 160) {
+                ctx.fillStyle = areaId === 6 ? 'rgba(88, 28, 135, 0.35)' : 'rgba(6, 95, 70, 0.35)';
+                ctx.fillRect(x + 30, 40, 14, groundY - 40);
+                ctx.fillRect(x + 95, 70, 10, groundY - 70);
+                // 竹節
+                ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                for (let y = 80; y < groundY; y += 55) {
+                    ctx.fillRect(x + 30, y, 14, 3);
+                }
+            }
+
+            // 戰國古代建築與石燈籠裝飾 (視差 0.65)
+            const dScroll = (cameraX * 0.65) % 480;
+            for (let x = -dScroll; x < cw + 480; x += 480) {
+                // 古典牌坊柱
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(x + 120, groundY - 140, 16, 140);
+                ctx.fillRect(x + 220, groundY - 140, 16, 140);
+                ctx.fillStyle = '#991b1b';
+                ctx.fillRect(x + 100, groundY - 150, 156, 16);
+            }
+
+            // 迷霧粒子飄動
+            if (areaId >= 4) {
+                ctx.fillStyle = areaId === 6 ? 'rgba(216, 180, 254, 0.22)' : 'rgba(255, 255, 255, 0.22)';
+                for (let i = 0; i < 6; i++) {
+                    const mx = ((i * 260 + Date.now() * 0.03) % (cw + 200)) - 100;
+                    ctx.beginPath();
+                    ctx.ellipse(mx, groundY - 40 - (i % 3) * 35, 110, 28, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 地面泥土與青石板路
+            ctx.fillStyle = areaId === 6 ? '#311042' : '#14532d';
+            ctx.fillRect(0, groundY, cw, ch - groundY);
+            ctx.fillStyle = areaId === 6 ? '#a855f7' : '#d97706';
+            ctx.fillRect(0, groundY, cw, 8);
+        }
+
+        // 繪製主角「真相調查員」
+        function drawInvestigator(sx, sy) {
+            ctx.save();
+            ctx.translate(sx, sy);
+            if (player.anim === 'hurt' && Math.floor(Date.now() / 60) % 2 === 0) ctx.globalAlpha = 0.45;
+            const bob = player.anim === 'walk' ? Math.abs(Math.sin(player.walkCycle)) * -5 : 0;
+            ctx.translate(0, bob);
+
+            if (player.shieldOn) {
+                ctx.beginPath();
+                ctx.arc(0, -34, 46, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.fill();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+
+            ctx.scale(player.dir, 1);
+
+            // 戰國調查員長袍與披風
+            ctx.fillStyle = '#0f766e';
+            ctx.beginPath();
+            ctx.roundRect(-14, -44, 28, 34, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#fde68a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 頭部與斗笠/調查帽
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(0, -56, 15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath();
+            ctx.moveTo(-22, -62);
+            ctx.lineTo(0, -78);
+            ctx.lineTo(22, -62);
+            ctx.closePath();
+            ctx.fill();
+
+            // 眼睛
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(6, -55, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 手持發光調查卷軸劍
+            ctx.save();
+            ctx.translate(14, -30);
+            ctx.rotate(player.anim === 'attack' ? 0.85 : -0.2);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(-2, -42, 5, 42);
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        // 繪製同房、同區域的其他學生角色（多人同地圖社交視覺效果）
+        function drawOtherStudent(other, sx, sy) {
+            ctx.save();
+            ctx.translate(sx, sy);
+
+            const bob = other.anim === 'walk' ? Math.abs(Math.sin(Date.now() * 0.012)) * -4 : 0;
+            ctx.translate(0, bob);
+
+            // 頭頂座號／暱稱名牌（不顯示 Firebase UID）
+            ctx.font = '900 12px "Noto Sans TC"';
+            const label = String(other.name || '同學');
+            const textW = Math.max(44, ctx.measureText(label).width + 16);
+            ctx.fillStyle = 'rgba(14, 116, 144, 0.92)';
+            ctx.beginPath();
+            ctx.roundRect(-textW / 2, -104, textW, 22, 8);
+            ctx.fill();
+            ctx.strokeStyle = '#67e8f9';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, 0, -89);
+
+            ctx.scale(other.direction || 1, 1);
+
+            // 同伴調查員藍青色長袍
+            ctx.fillStyle = '#0284c7';
+            ctx.beginPath();
+            ctx.roundRect(-13, -42, 26, 32, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 頭部與帽子
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(0, -54, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0369a1';
+            ctx.beginPath();
+            ctx.moveTo(-20, -60);
+            ctx.lineTo(0, -75);
+            ctx.lineTo(20, -60);
+            ctx.closePath();
+            ctx.fill();
+
+            // 眼睛
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(5, -53, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // 繪製地圖上的石碑、NPC、動物與 Final Boss
+        function drawWorldEntity(ent, sx, sy) {
+            ctx.save();
+            ctx.translate(sx, sy);
+
+            if (battle.enemyHurtTimer > 0 && battle.target === ent) {
+                ctx.globalAlpha = 0.45;
+            }
+
+            // 頭頂狀態提示
+            if (!ent.done) {
+                const floatY = Math.sin(Date.now() * 0.006) * 4;
+                ctx.font = '900 18px "Noto Sans TC"';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = ent.type === 'boss' ? '#f43f5e' : '#facc15';
+                ctx.fillText(ent.type === 'boss' ? '👁️' : '❗', 0, -108 + floatY);
+            }
+
+            if (ent.type === 'stele' || ent.type === 'gate' || ent.type === 'court') {
+                // 戰國石碑 / 古文石門 / 審判庭案台
+                ctx.fillStyle = ent.done ? '#065f46' : '#334155';
+                ctx.beginPath();
+                ctx.roundRect(-28, -82, 56, 82, [14, 14, 0, 0]);
+                ctx.fill();
+                ctx.strokeStyle = ent.done ? '#34d399' : '#f59e0b';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.fillStyle = ent.done ? '#a7f3d0' : '#fde68a';
+                ctx.font = '900 14px "Noto Serif TC"';
+                ctx.textAlign = 'center';
+                const rune = ent.type === 'stele' ? '戰國策' : (ent.type === 'gate' ? '之字門' : '審判庭');
+                ctx.fillText(rune, 0, -40);
+            } else if (ent.type === 'foxtiger') {
+                // 狐狸在前、老虎在後
+                // 老虎（後方）
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath();
+                ctx.roundRect(10, -56, 44, 46, 10);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(22, -48, 6, 16);
+                ctx.fillRect(36, -48, 6, 16);
+                // 狐狸（前方）
+                ctx.fillStyle = '#ea580c';
+                ctx.beginPath();
+                ctx.roundRect(-34, -38, 30, 32, 8);
+                ctx.fill();
+                ctx.fillStyle = '#fff7ed';
+                ctx.beginPath();
+                ctx.arc(-19, -28, 8, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (ent.type === 'boss') {
+                // Final Boss：表象迷霧
+                const pulse = Math.sin(Date.now() * 0.004) * 6;
+                ctx.fillStyle = 'rgba(88, 28, 135, 0.85)';
+                ctx.beginPath();
+                ctx.arc(0, -58, 54 + pulse, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.arc(-16, -64, 7, 0, Math.PI * 2);
+                ctx.arc(16, -64, 7, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // NPC 與樹精
+                ctx.fillStyle = ent.type === 'spirit' ? '#047857' : '#92400e';
+                ctx.beginPath();
+                ctx.roundRect(-15, -46, 30, 46, 8);
+                ctx.fill();
+                ctx.fillStyle = '#fde68a';
+                ctx.beginPath();
+                ctx.arc(0, -58, 14, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 名稱牌
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(-60, 8, 120, 22, 6);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px "Noto Sans TC"';
+            ctx.textAlign = 'center';
+            ctx.fillText(ent.name, 0, 23);
+
+            ctx.restore();
+        }
+
+        /* ==========================================================================
+           九、主渲染與遊戲迴圈
+           ========================================================================== */
+        let prevTick = performance.now();
+        let lastLockNoticeTime = 0;
+
+        function mainLoop(now) {
+            const dt = Math.min((now - prevTick) / 1000, 0.05);
+            prevTick = now;
+            const groundY = ch * 0.74;
+
+            if (player.animTimer > 0) {
+                player.animTimer -= dt;
+                if (player.animTimer <= 0) player.anim = 'idle';
+            }
+
+            if (screenState === 'EXPLORE') {
+                const spd = 330;
+                const maxAllowedX = getMaxAllowedX();
+                if (moveInput.left) {
+                    player.x = Math.max(60, player.x - spd * dt);
+                    player.dir = -1;
+                    player.anim = 'walk';
+                    player.walkCycle += dt * 12;
+                } else if (moveInput.right) {
+                    const nextX = player.x + spd * dt;
+                    if (nextX > maxAllowedX) {
+                        player.x = maxAllowedX;
+                        if (now - lastLockNoticeTime > 2000) {
+                            lastLockNoticeTime = now;
+                            showToast("🔒 前方迷霧結界", "必須先完成前一個區域，才能繼續前進！");
+                        }
+                    } else {
+                        player.x = Math.min(5080, nextX);
+                    }
+                    player.dir = 1;
+                    player.anim = 'walk';
+                    player.walkCycle += dt * 12;
+                } else if (player.anim === 'walk') {
+                    player.anim = 'idle';
+                }
+
+                const curAreaForSync = AREAS.find(a => player.x >= a.startX && player.x < a.endX) || AREAS[0];
+                ClassroomSyncAdapter.syncPositionThrottled(curAreaForSync.id, player.x, player.dir, player.anim);
+
+                const targetCam = Math.max(0, Math.min(5200 - cw, player.x - cw * 0.35));
+                camX += (targetCam - camX) * 0.12;
+
+                nearbyObj = null;
+                for (const ent of worldEntities) {
+                    if (Math.abs(player.x - ent.x) < 100) {
+                        nearbyObj = ent;
+                        break;
+                    }
+                }
+
+                const promptBox = document.getElementById('interact-prompt');
+                if (nearbyObj) {
+                    promptBox.classList.remove('hidden');
+                    document.getElementById('interact-label').textContent = `【互動】${nearbyObj.name}`;
+                } else {
+                    promptBox.classList.add('hidden');
+                }
+                updateHUD();
+            }
+
+            ctx.clearRect(0, 0, cw, ch);
+            const curArea = AREAS.find(a => player.x >= a.startX && player.x < a.endX) || AREAS[0];
+
+            if (screenState === 'BATTLE' && battle.target) {
+                drawBambooForestBackground(groundY, camX, battle.target.area);
+                const lx = cw * 0.28;
+                const rx = cw * 0.72;
+                player.dir = 1;
+                drawInvestigator(lx, groundY);
+                drawWorldEntity(battle.target, rx, groundY);
+
+                // 文字斬擊劍光
+                if (battle.slashTimer > 0) {
+                    battle.slashTimer -= dt;
+                    const p = 1 - battle.slashTimer / 0.65;
+                    const fx = lx + (rx - lx) * p;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(fx, groundY - 45, 24, -1.2, 1.2);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 8;
+                    ctx.shadowColor = '#38bdf8';
+                    ctx.shadowBlur = 16;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 最終奧義【真相之眼】金光特效
+                if (battle.truthEyeTimer > 0) {
+                    battle.truthEyeTimer -= dt;
+                    const p = 1 - battle.truthEyeTimer / 1.4;
+                    const ex = lx + (rx - lx) * Math.min(1, p * 1.2);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(ex, groundY - 65, 56, 0, Math.PI * 2);
+                    ctx.strokeStyle = '#facc15';
+                    ctx.lineWidth = 10;
+                    ctx.shadowColor = '#f59e0b';
+                    ctx.shadowBlur = 30;
+                    ctx.stroke();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.font = '900 22px "Noto Serif TC"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('真相之眼', ex, groundY - 58);
+                    ctx.restore();
+                }
+
+                if (battle.enemyHurtTimer > 0) battle.enemyHurtTimer -= dt;
+
+                for (let i = battle.popups.length - 1; i >= 0; i--) {
+                    const dp = battle.popups[i];
+                    dp.y -= 45 * dt;
+                    dp.alpha -= 0.9 * dt;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, dp.alpha);
+                    ctx.fillStyle = dp.color;
+                    ctx.font = '900 28px "Noto Sans TC"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(dp.text, dp.x, dp.y);
+                    ctx.restore();
+                    if (dp.alpha <= 0) battle.popups.splice(i, 1);
+                }
+            } else {
+                drawBambooForestBackground(groundY, camX, screenState === 'ENDING' ? 1 : curArea.id);
+
+                // 若未解鎖下一關，在邊界繪製迷霧結界提醒
+                const maxBoundX = getMaxAllowedX();
+                if (maxBoundX < 5000) {
+                    const bx = maxBoundX + 35 - camX;
+                    if (bx > -60 && bx < cw + 60) {
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+                        ctx.lineWidth = 4;
+                        ctx.setLineDash([10, 8]);
+                        ctx.beginPath();
+                        ctx.moveTo(bx, groundY - 190);
+                        ctx.lineTo(bx, groundY);
+                        ctx.stroke();
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                        ctx.beginPath();
+                        ctx.roundRect(bx - 52, groundY - 220, 104, 24, 6);
+                        ctx.fill();
+                        ctx.fillStyle = '#fbbf24';
+                        ctx.font = '900 11px "Noto Sans TC"';
+                        ctx.textAlign = 'center';
+                        ctx.fillText('🔒 完成本區解鎖', bx, groundY - 204);
+                        ctx.restore();
+                    }
+                }
+
+                worldEntities.forEach(ent => {
+                    const sx = ent.x - camX;
+                    if (sx > -130 && sx < cw + 130) {
+                        if (ent.type === 'boss' && ent.done) return;
+                        drawWorldEntity(ent, sx, groundY);
+                    }
+                });
+
+                // 繪製同教室、同區域的其他線上同學角色（平滑插值移動，無碰撞阻擋）
+                Object.values(ClassroomSyncAdapter.otherPlayers).forEach(other => {
+                    other.renderX += (other.targetX - other.renderX) * 0.2;
+                    if (other.area === curArea.id && screenState !== 'ENDING') {
+                        const osx = other.renderX - camX;
+                        if (osx > -120 && osx < cw + 120) {
+                            drawOtherStudent(other, osx, groundY);
+                        }
+                    }
+                });
+
+                drawInvestigator(player.x - camX, groundY);
+            }
+
+            requestAnimationFrame(mainLoop);
+        }
+
+        window.onload = function () {
+            initFirebaseClassroom();
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
